@@ -11,6 +11,15 @@ const second = `isolation-b-${suffix}`;
 try {
   await client.query("BEGIN");
   await client.query(`INSERT INTO "user"(id, name, email, email_verified, updated_at) VALUES ($1, 'A', $2, true, now()), ($3, 'B', $4, true, now())`, [first, `${first}@example.invalid`, second, `${second}@example.invalid`]);
+  await client.query(
+    "INSERT INTO account (id, provider_id, account_id, user_id, updated_at) VALUES ($1, 'google', $2, $3, now())",
+    [crypto.randomUUID(), suffix, first]
+  );
+  const duplicateAccount = await client.query(
+    "INSERT INTO account (id, provider_id, account_id, user_id, updated_at) VALUES ($1, 'google', $2, $3, now()) ON CONFLICT (provider_id, account_id) DO NOTHING",
+    [crypto.randomUUID(), suffix, second]
+  );
+  if (duplicateAccount.rowCount !== 0) throw new Error("The same provider account was linked to two users");
   await client.query("INSERT INTO user_profiles(user_id, display_name) VALUES ($1, 'A'), ($2, 'B')", [first, second]);
   await client.query("SET LOCAL ROLE orbitcid_tenant");
   await client.query("SELECT set_config('app.user_id', $1, true)", [first]);
