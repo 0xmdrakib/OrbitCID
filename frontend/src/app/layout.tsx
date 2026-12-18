@@ -29,7 +29,7 @@ export const metadata: Metadata = {
   },
   robots: { index: true, follow: true }
 };
-export const viewport: Viewport = { colorScheme: "light", themeColor: "#f3f0ee", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { colorScheme: "light", themeColor: "#f7f6f2", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <html lang="en"><body><a className="skip-link" href="#content">Skip to content</a><SiteHeader/><div id="content">{children}</div><footer className="site-footer"><span>© 2026 Md. Rakib • made with love and passion.</span><nav aria-label="Legal"><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link></nav></footer></body></html>;

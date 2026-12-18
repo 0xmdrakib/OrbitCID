@@ -21,3 +21,5 @@ public/index.html
 infra/node/rclone.conf
 
 .vercel/
+output/playwright/
+.playwright-cli/

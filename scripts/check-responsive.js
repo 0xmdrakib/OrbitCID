@@ -1,0 +1,26 @@
+// playwright-cli run-code --filename scripts/check-responsive.js (next start on port 3197)
+async page => {
+  const results = [];
+  for (const width of [320,390,768,1440]) {
+    const context = await page.context().browser().newContext({viewport:{width,height:900},hasTouch:width<1000});
+    const p = await context.newPage();
+    for (const path of ["","console","terms","privacy"]) {
+      await p.goto("http://127.0.0.1:3197/"+path);
+      await p.getByRole("link",{name:path==="console"?"Home":"Sign in",exact:true}).waitFor({timeout:6000});
+      await p.locator("main h1").waitFor();
+      const errors = await p.evaluate(()=>[...document.querySelectorAll("body,main,h1,h2,pre,code,a,button,nav,section")].filter(el=>el.scrollWidth>el.clientWidth+1 || el.getBoundingClientRect().right>innerWidth+1).map(el=>el.tagName));
+      if(errors.length) results.push({width,path,errors});
+      await p.screenshot({path:"output/playwright/"+(path||"home")+width+".png",fullPage:true});
+      if(!path){
+        const click = async el => width<1000 ? el.tap() : el.click();
+        await click(p.getByRole("link",{name:"How it works",exact:true}));
+        await p.waitForURL("**/#setup");
+        await click(p.getByRole("link",{name:"Sign in",exact:true}));
+        await p.getByRole("button",{name:"Continue with Google"}).waitFor({timeout:6000});
+      }
+    }
+    await context.close();
+  }
+  if(results.length) throw Error(JSON.stringify(results));
+  return {screens:16,overflow:results};
+}
