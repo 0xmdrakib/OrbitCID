@@ -17,10 +17,14 @@ export async function POST(request: Request) {
   const code = newPairingCode();
   const id = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + 10 * 60_000);
-  await withTenant(session.user.id, async (client) => {
-    await client.query("DELETE FROM pairing_claims WHERE consumed_at IS NOT NULL OR expires_at < now()");
+  const available = await withTenant(session.user.id, async (client) => {
+    const duplicate = await client.query("SELECT 1 FROM backend_connections WHERE user_id=$1 AND name=$2", [session.user.id, parsed.data.label]);
+    if (duplicate.rowCount) return false;
+    await client.query("DELETE FROM pairing_claims WHERE user_id=$1 AND expires_at < now()", [session.user.id]);
     await client.query("INSERT INTO pairing_claims(id, user_id, code_hash, label, expires_at) VALUES ($1, $2, $3, $4, $5)", [id, session.user.id, sha256(code), parsed.data.label, expiresAt]);
     await recordActivity(client, session.user.id, "pairing.created", parsed.data.label);
+    return true;
   });
+  if (!available) return NextResponse.json({ error: { message: "This name has already been used. Choose a different node name." } }, { status: 409 });
   return NextResponse.json({ id, code, expiresAt: expiresAt.toISOString() }, { status: 201, headers: { "Cache-Control": "private, no-store" } });
 }

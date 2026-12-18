@@ -12,8 +12,9 @@ interface ActivityRow { id: string; action: string; subject: string | null; conn
 export async function GET(request: Request) {
   const session = await requireSession(request.headers);
   if (!session) return unauthorized();
+  const onlyActions = new URL(request.url).searchParams.get("view") === "actions";
   const activity = await tenantRows<ActivityRow>(session.user.id,
-    "SELECT id, action, subject, connection_id, metadata, created_at FROM user_activity ORDER BY created_at DESC LIMIT 100");
+    "SELECT id, action, subject, connection_id, metadata, created_at FROM user_activity WHERE NOT $1::boolean OR action <> 'grant.issued' ORDER BY created_at DESC LIMIT 100", [onlyActions]);
   return NextResponse.json({ activity }, { headers: { "Cache-Control": "private, no-store" } });
 }
 

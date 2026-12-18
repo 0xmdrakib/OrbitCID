@@ -6,7 +6,10 @@ import { GoogleButton } from "./site-header";
 import { BrandMark } from "./brand-mark";
 import { Icon } from "./icons";
 
-interface Connection {
+import { NodeSetup, type Claim } from "./node-pair";
+import { NodeOverview } from "./node-overview";
+
+export interface Connection {
   id: string;
   name: string;
   endpoint: string;
@@ -22,10 +25,7 @@ interface Activity {
   connection_id: string | null;
   created_at: string;
 }
-interface Claim {
-  code: string;
-  expiresAt: string;
-}
+
 interface Pin {
   cid: string;
   type: string;
@@ -43,7 +43,7 @@ interface BackupStatus {
   lastError?: string | null;
   accepted?: boolean;
 }
-interface NodeHealth {
+export interface NodeHealth {
   state: "checking" | "online" | "offline";
   peers?: number;
   peerId?: string;
@@ -91,11 +91,12 @@ export function ConsoleApp() {
 }
 
 function Workspace({ user }: { user: { name: string } }) {
-  const [view, setView] = useState("Nodes");
+  const [view, setView] = useState("Overview");
   const [loading, setLoading] = useState(true);
   const [pinsLoaded, setPinsLoaded] = useState(false);
   const [uploadCid, setUploadCid] = useState("");
   const [fileKey, setFileKey] = useState(0);
+  const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(30);
   async function copy(value: string) {
     try {
@@ -109,7 +110,8 @@ function Workspace({ user }: { user: { name: string } }) {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [nodeHealth, setNodeHealth] = useState<Record<string, NodeHealth>>({});
   const [activity, setActivity] = useState<Activity[]>([]);
-  const [label, setLabel] = useState("My IPFS node");
+  const [technical, setTechnical] = useState(false);
+  const [label, setLabel] = useState("");
   const [claim, setClaim] = useState<Claim | null>(null);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -128,12 +130,13 @@ function Workspace({ user }: { user: { name: string } }) {
   const refresh = useCallback(async () => {
     const [connectionData, activityData] = await Promise.all([
       api<{ connections: Connection[] }>("/api/connections"),
-      api<{ activity: Activity[] }>("/api/activity"),
+      api<{ activity: Activity[] }>("/api/activity?view=actions"),
     ]);
     setConnections(
       connectionData.connections.filter((item) => item.state === "active"),
     );
     setActivity(activityData.activity);
+    setTechnical(false);
     setActiveConnectionId((current) =>
       connectionData.connections.some(
         (item) => item.id === current && item.state === "active",
@@ -157,6 +160,7 @@ function Workspace({ user }: { user: { name: string } }) {
     setPinsLoaded(false);
     setUploadCid("");
     setLimit(30);
+    setSearch("");
     setBackupStatus(null);
     setR2AccountId("");
     setR2AccessKeyId("");
@@ -166,14 +170,42 @@ function Workspace({ user }: { user: { name: string } }) {
     setR2RetentionDays(30);
   }, [activeConnectionId]);
 
-  useEffect(() => {
+  const [pairedId, setPairedId] = useState("");
+  const paired = useCallback(
+    (id: string | null) => {
+      setClaim(null);
+      if (!id) {
+        setNotice(
+          "Pairing code expired or cancelled. Create a new code to continue.",
+        );
+        return;
+      }
+      setBusy(true);
+      setPairedId(id);
+      setLabel("");
+      setView("Overview");
+      setNotice("");
+      void refresh()
+        .then(() => setActiveConnectionId(id))
+        .catch(() => setNotice("Paired. Reload this page to see the node."))
+        .finally(() => setBusy(false));
+    },
+    [refresh],
+  );
+
+  async function cancelClaim() {
     if (!claim) return;
-    const timer = window.setTimeout(
-      () => setClaim(null),
-      Math.max(0, Date.parse(claim.expiresAt) - Date.now()),
-    );
-    return () => window.clearTimeout(timer);
-  }, [claim]);
+    setBusy(true);
+    try {
+      await api("/api/pairing-claims/" + claim.id, { method: "DELETE" });
+      setClaim(null);
+      setNotice("Pairing code cancelled.");
+    } catch {
+      setNotice("Could not cancel this code. Check the connection status.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const probeConnection = useCallback(async (connection: Connection) => {
     setNodeHealth((current) => ({
@@ -243,7 +275,7 @@ function Workspace({ user }: { user: { name: string } }) {
           body: JSON.stringify({ label }),
         }),
       );
-      await refresh();
+      setLabel(label.trim());
     } catch (error) {
       setNotice(
         error instanceof Error
@@ -570,6 +602,35 @@ function Workspace({ user }: { user: { name: string } }) {
     }
   }
 
+  async function loadActivity(includeGrants: boolean) {
+    setBusy(true);
+    setNotice("");
+    try {
+      const data = await api<{ activity: Activity[] }>(
+        includeGrants ? "/api/activity" : "/api/activity?view=actions",
+      );
+      setTechnical(includeGrants);
+      setActivity(data.activity);
+    } catch {
+      setNotice("Could not refresh activity. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const matches = pins.filter((pin) => pin.cid.includes(search.trim()));
+  function open(name: string) {
+    if (view !== name) {
+      setFile(null);
+      setR2SecretAccessKey("");
+      setR2AccessKeyId("");
+    }
+    setView(name);
+    setNotice("");
+    if (name === "Files" && activeConnection && !pinsLoaded) void loadPins();
+    if (name === "Backups" && activeConnection && !backupStatus)
+      void loadBackupStatus();
+    if (name === "Activity") void loadActivity(technical);
+  }
   return (
     <main className="console-main">
       <div className="workspace-title">
@@ -577,56 +638,51 @@ function Workspace({ user }: { user: { name: string } }) {
           <p className="eyebrow">Workspace</p>
           <h1>{user.name || "My console"}</h1>
         </div>
-        {activeConnection && (
-          <label>
-            Active node
-            <select
-              disabled={busy}
-              value={activeConnectionId}
-              onChange={(event) => {
-                setNotice("");
-                setActiveConnectionId(event.target.value);
-              }}
-            >
-              {connections.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </label>
+        {view === "Connect" ? (
+          <button disabled={busy} onClick={() => open("Overview")}>
+            Back to overview
+          </button>
+        ) : (
+          activeConnection && (
+            <label>
+              Active node
+              <select
+                disabled={busy}
+                value={activeConnectionId}
+                onChange={(event) => {
+                  setNotice("");
+                  setActiveConnectionId(event.target.value);
+                }}
+              >
+                {connections.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )
         )}
       </div>
-      <nav className="views" aria-label="Workspace">
-        {["Nodes", "Files", "Backups", "Activity"].map((name) => (
-          <button
-            key={name}
-            disabled={busy || loading}
-            aria-pressed={view === name}
-            onClick={() => {
-              if (view !== name) {
-                setFile(null);
-                setR2SecretAccessKey("");
-                setR2AccessKeyId("");
-              }
-              setView(name);
-              setNotice("");
-              if (name === "Files" && activeConnection && !pinsLoaded)
-                void loadPins();
-              if (name === "Backups" && activeConnection && !backupStatus)
-                void loadBackupStatus();
-              if (name === "Activity") {
-                setBusy(true);
-                void refresh()
-                  .catch((error) => setNotice(error.message))
-                  .finally(() => setBusy(false));
-              }
-            }}
-          >
-            {name}
-          </button>
-        ))}
-      </nav>
+      {view !== "Connect" && (
+        <nav className="views" aria-label="Workspace">
+          {["Overview", "Files", "Backups", "Activity"].map((name) => (
+            <button
+              key={name}
+              disabled={busy || loading}
+              aria-pressed={view === name}
+              onClick={() => open(name)}
+            >
+              {name}
+            </button>
+          ))}
+          {claim && (
+            <button disabled={busy} onClick={() => open("Connect")}>
+              Resume pairing
+            </button>
+          )}
+        </nav>
+      )}
       {busy && (
         <div className="progress" role="status">
           Working on your request…
@@ -644,7 +700,7 @@ function Workspace({ user }: { user: { name: string } }) {
                 ? "Upload and pin files on your own server."
                 : "Store encrypted copies of your node in an R2 bucket."}
             </p>
-            <button className="ink-button" onClick={() => setView("Nodes")}>
+            <button className="ink-button" onClick={() => open("Connect")}>
               Set up a node <Icon name="arrow" />
             </button>
           </div>
@@ -657,137 +713,51 @@ function Workspace({ user }: { user: { name: string } }) {
           </button>
         </div>
       )}
-      {!loading && view === "Nodes" && (
-        <section className="console-grid">
-          <div className="console-panel connections-panel">
-            <div className="panel-head">
+      {view === "Connect" && (
+        <NodeSetup
+          claim={claim}
+          label={label}
+          busy={busy}
+          onLabel={setLabel}
+          create={createClaim}
+          cancel={cancelClaim}
+          paired={paired}
+          copy={copy}
+        />
+      )}
+      {!loading && view === "Overview" && (
+        <>
+          {pairedId && (
+            <div className="notice" role="status">
               <div>
-                <p className="eyebrow">Connections</p>
-                <h2>Your nodes</h2>
-              </div>
-              <span className="count">
-                {connections.filter((item) => item.state === "active").length}
-              </span>
-            </div>
-            {connections.length ? (
-              <div className="connection-list">
-                {connections.map((connection) => {
-                  const health = nodeHealth[connection.id];
-                  return (
-                    <article key={connection.id}>
-                      <span className="connection-icon">
-                        <Icon name="server" />
-                      </span>
-                      <div>
-                        <strong>{connection.name}</strong>
-                        <code>{connection.endpoint}</code>
-                        <span className="connection-meta">
-                          <small>
-                            Key {connection.key_fingerprint.slice(0, 12)}…
-                          </small>
-                          <small
-                            className={`node-health ${health?.state || "checking"}`}
-                            title={
-                              health?.checkedAt
-                                ? `Checked ${new Date(health.checkedAt).toLocaleTimeString()}`
-                                : "Checking now"
-                            }
-                          >
-                            <i />
-                            {health?.state === "online"
-                              ? `Kubo online · ${health.peers ?? 0} peers`
-                              : health?.state === "offline"
-                                ? "Kubo offline"
-                                : "Checking Kubo…"}
-                          </small>
-                        </span>
-                      </div>
-                      <div className="row-buttons">
-                        <button
-                          onClick={() => void testConnection(connection)}
-                          disabled={busy}
-                        >
-                          Test
-                        </button>
-                        <button
-                          className="danger-text"
-                          onClick={() => void revoke(connection)}
-                          disabled={busy}
-                        >
-                          Revoke
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="empty-state">
-                <span>
-                  <Icon name="link" size={28} />
-                </span>
-                <h3>No nodes yet</h3>
-                <p>Name your node and create a pairing code to get started.</p>
-              </div>
-            )}
-          </div>
-          <form className="console-panel pair-panel" onSubmit={createClaim}>
-            <p className="eyebrow">ONE-TIME PAIRING</p>
-            <h2>Pair a node</h2>
-            <p>Use a one-time code to connect your server.</p>
-            <label>
-              Connection name
-              <input
-                value={label}
-                onChange={(event) => setLabel(event.target.value)}
-                minLength={1}
-                maxLength={80}
-                required
-              />
-            </label>
-            <button
-              className="ink-button wide"
-              disabled={busy || !label.trim()}
-            >
-              {claim ? "Create another code" : "Create pairing code"}
-              <Icon name="arrow" />
-            </button>
-            {claim && (
-              <div className="claim-box">
-                <small>
-                  ONE-TIME CODE · EXPIRES{" "}
-                  {new Date(claim.expiresAt).toLocaleTimeString()}
-                </small>
-                <code>{claim.code}</code>
-                <button type="button" onClick={() => void copy(claim.code)}>
-                  Copy code
-                </button>
-                <hr />
-                <small>Run in infra/node on your server</small>
-                <pre>
-                  docker compose --env-file ../../backend/.env --profile pair
-                  run --rm pair
-                </pre>
+                <strong>Node paired. Restart your agent.</strong>
                 <p>
-                  Paste the code only when the secure terminal prompt asks for
-                  it.
+                  Run in infra/node on the paired server, then check its status.
                 </p>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    setBusy(true);
-                    void refresh()
-                      .catch((error) => setNotice(error.message))
-                      .finally(() => setBusy(false));
-                  }}
-                >
-                  Refresh nodes
-                </button>
+                <code>
+                  docker compose --env-file ../../backend/.env restart agent
+                </code>
               </div>
-            )}
-          </form>
-        </section>
+              <button
+                aria-label="Dismiss pairing instructions"
+                onClick={() => setPairedId("")}
+              >
+                <Icon name="x" />
+              </button>
+            </div>
+          )}
+          <NodeOverview
+            connections={connections}
+            active={activeConnection}
+            health={nodeHealth}
+            busy={busy}
+            select={setActiveConnectionId}
+            open={open}
+            check={testConnection}
+            revoke={revoke}
+            copy={copy}
+          />
+        </>
       )}
       {view === "Files" && activeConnection && (
         <section className="workspace-section">
@@ -856,9 +826,21 @@ function Workspace({ user }: { user: { name: string } }) {
                   Pin
                 </button>
               </div>
-              {pins.length ? (
+              {pins.length > 0 && (
+                <input
+                  type="search"
+                  placeholder="Search by CID"
+                  aria-label="Search pins by CID"
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setLimit(30);
+                  }}
+                />
+              )}
+              {matches.length ? (
                 <div className="pin-list">
-                  {pins.slice(0, limit).map((pin) => (
+                  {matches.slice(0, limit).map((pin) => (
                     <div key={pin.cid}>
                       <code>{pin.cid}</code>
                       <button onClick={() => void copy(pin.cid)}>Copy</button>
@@ -870,7 +852,7 @@ function Workspace({ user }: { user: { name: string } }) {
                       </button>
                     </div>
                   ))}
-                  {pins.length > limit && (
+                  {matches.length > limit && (
                     <button onClick={() => setLimit(limit + 30)}>
                       Show more
                     </button>
@@ -879,9 +861,7 @@ function Workspace({ user }: { user: { name: string } }) {
               ) : (
                 <div className="empty-state compact">
                   <p>
-                    {pinsLoaded
-                      ? "No pins on this node yet."
-                      : "Refresh to load pins."}
+                    {pinsLoaded ? "No matching pins." : "Refresh to load pins."}
                   </p>
                 </div>
               )}
@@ -1040,7 +1020,13 @@ function Workspace({ user }: { user: { name: string } }) {
               <p className="eyebrow">ACCOUNT ACTIVITY</p>
               <h2>Recent activity</h2>
             </div>
-            <span>All nodes</span>
+            <button
+              disabled={busy}
+              aria-pressed={technical}
+              onClick={() => void loadActivity(!technical)}
+            >
+              {technical ? "Hide access grants" : "Include access grants"}
+            </button>
           </div>
           {activity.length ? (
             <div className="activity-list">
@@ -1048,7 +1034,16 @@ function Workspace({ user }: { user: { name: string } }) {
                 <div key={item.id}>
                   <i />
                   <strong>{item.action.replaceAll(".", " ")}</strong>
-                  <span>{item.subject || "—"}</span>
+                  <span>
+                    {item.subject || "—"}
+                    <small style={{ display: "block" }}>
+                      {
+                        connections.find(
+                          (node) => node.id === item.connection_id,
+                        )?.name
+                      }
+                    </small>
+                  </span>
                   <time>{new Date(item.created_at).toLocaleString()}</time>
                 </div>
               ))}
