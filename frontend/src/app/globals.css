@@ -356,7 +356,17 @@ svg:not(.art) {
   padding: clamp(24px, 5vw, 62px) 18px;
 }
 .sign-in-panel {
-  margin-block: clamp(48px, 10vh, 128px);
+  max-width: 510px;
+  margin-block: auto;
+  padding-block: clamp(34px, 6vw, 52px);
+}
+.sign-in-panel p {
+  margin-inline: auto;
+  text-wrap: balance;
+}
+.sign-in-panel h1 {
+  font-size: clamp(32px, 10.5vw, 54px);
+  text-wrap: balance;
 }
 .sign-in-panel .brand-mark-image {
   margin: 0 auto 26px;
@@ -364,7 +374,17 @@ svg:not(.art) {
 .sign-in-panel .eyebrow {
   justify-content: center;
 }
-.sign-in-panel .ink-button,
+.google-button {
+  width: min(100%, 278px);
+  min-height: 48px;
+  color: #1f1f1f;
+  border-color: #747775;
+  gap: 12px;
+}
+.google-button img {
+  flex: none;
+}
+.google-button,
 .empty-state button {
   margin-top: 28px;
 }

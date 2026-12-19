@@ -4,7 +4,7 @@ Own your node. Control your orbit.
 
 OrbitCID is a secure, open-source control surface that connects a signed-in web workspace to self-hosted Kubo IPFS infrastructure.
 
-**Live app:** [https://ipfs.rakibhq.xyz](https://ipfs.rakibhq.xyz)
+**Live app:** [https://orbitcid.rakibhq.xyz](https://orbitcid.rakibhq.xyz)
 
 ---
 

@@ -6,7 +6,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const ignoredDirectories = new Set([".git", ".next", ".vercel", ".wrangler", ".terraform", "node_modules", "dist", "coverage", "assets", "runtime"]);
 const ignoredFiles = new Set([".dev.vars", ".env"]);
 const textExtensions = new Set(["", ".cjs", ".css", ".example", ".hcl", ".html", ".js", ".json", ".jsonc", ".md", ".mjs", ".service", ".sql", ".tf", ".tftpl", ".timer", ".ts", ".tsx", ".txt", ".yaml", ".yml"]);
-const publicReadmeUrl = "https://ipfs.rakibhq.xyz";
+const publicReadmeUrl = "https://orbitcid.rakibhq.xyz";
 
 const forbidden = [
   { name: "development authentication bypass", pattern: /\bDEV_TOKEN\b|ipfs_dev_token|decodeJwtPayload/ },

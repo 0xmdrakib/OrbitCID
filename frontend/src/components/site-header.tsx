@@ -44,13 +44,13 @@ export function GoogleButton() {
     }
   }
   return (
-    <button className="ink-button" disabled={busy} onClick={signIn}>
+    <button type="button" className="google-button" disabled={busy} aria-busy={busy} onClick={signIn}>
+      <img src="/brand/google.svg" width="20" height="20" alt="" />
       {busy
         ? "Connecting…"
         : failed
           ? "Sign-in failed. Retry"
           : "Continue with Google"}
-      <Icon name="arrow" size={17} />
     </button>
   );
 }
