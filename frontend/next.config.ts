@@ -4,6 +4,14 @@ const config: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   agentRules: false,
+  // Keep cached pages and existing social previews working after consolidation.
+  async rewrites() {
+    return [
+      { source: "/icon.png", destination: "/brand/favicon.png" },
+      { source: "/apple-icon.png", destination: "/brand/apple-icon.png" },
+      { source: "/og/orbitcid-orbit-v2.png", destination: "/brand/social-card.png" },
+    ];
+  },
   experimental: { serverActions: { bodySizeLimit: "1mb" } },
   async headers() {
     const scripts = process.env.NODE_ENV === "development" ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'" : "script-src 'self' 'unsafe-inline'";

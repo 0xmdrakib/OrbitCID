@@ -25,6 +25,6 @@ async page => {
     #share .eyebrow:before {width:40px;height:4px;border-radius:0}
     #share .art {width:610px;transform:translateX(-24px)}
   `});
-  await page.screenshot({path:"frontend/public/og/orbitcid-orbit-v2.png",clip:{x:0,y:0,width:1200,height:630}});
+  await page.screenshot({path:"frontend/public/brand/social-card.png",clip:{x:0,y:0,width:1200,height:630}});
   await page.reload();
 }

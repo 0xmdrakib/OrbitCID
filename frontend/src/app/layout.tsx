@@ -7,7 +7,7 @@ import "./responsive.css";
 const description =
   "Connect your own IPFS node, pin files and manage encrypted backups in OrbitCID.";
 const card = {
-  url: "/og/orbitcid-orbit-v2.png",
+  url: "/brand/social-card.png",
   width: 1200,
   height: 630,
   type: "image/png",
@@ -16,6 +16,10 @@ const card = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.BETTER_AUTH_URL || "http://localhost:3000"),
+  icons: {
+    icon: { url: "/brand/favicon.png", sizes: "64x64", type: "image/png" },
+    apple: { url: "/brand/apple-icon.png", sizes: "180x180", type: "image/png" },
+  },
   title: { default: "OrbitCID | Self-hosted IPFS", template: "%s | OrbitCID" },
   description,
   openGraph: {
