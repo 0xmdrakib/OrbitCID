@@ -85,6 +85,23 @@ docker compose --env-file ../../backend/.env up -d --build kubo agent
 
 The generated `pairing.json` remains in a private Docker volume. Revocation blocks new grants immediately; issued grants expire within five minutes.
 
+## Files, project keys and gateway
+
+Update an existing installation from `infra/node` with `docker compose --env-file ../../backend/.env up -d --build agent` after pulling the new code. Keep the original volumes. Never share the agent volume or expose Kubo RPC. Forward the **agent** over HTTPS, allowing PUT, DELETE and OPTIONS. Configure proxy body limits, bandwidth limits and rate limiting for your server.
+
+1. **Files** → choose a project ID and upload. Public is the default. Private files (up to 16 MiB) are encrypted on your trusted node before Kubo receives them. The ciphertext CID is public; filenames stay in the node catalog. Never lose the original pairing or catalog. Old Kubo pins are listed separately and not automatically published by the gateway.
+2. **API keys** → enter the same project ID, choose a name, permissions and expiry. Store the one-time secret on a server. Read includes private downloads in that project. Upload adds file creation; Manage also allows pin and unpin. Keys cannot access backup controls or issue other keys.
+3. **Gateway** → copy the public link from Files. Only explicitly published roots are served at `/ipfs/{cid}`. Unpinning cannot recall copies from other IPFS peers.
+
+| Method | Agent endpoint | Minimum key |
+| --- | --- | --- |
+| GET | `/v2/files` or `/v2/files/{cid}` | Read |
+| PUT | `/v2/files?name=example.txt&visibility=public` (raw file, Content-Length required) | Upload |
+| POST | `/v2/files` with JSON `{"cid":"…"}` (public pin) | Manage |
+| DELETE | `/v2/files/{cid}` | Manage |
+
+Send `Authorization: Bearer $ORBITCID_KEY` over HTTPS. The key determines the project. The console includes copyable curl examples. The agent limits each key to 60 requests/minute. Revoke keys **before** disconnecting a node: disconnect stops dashboard grants, not independent keys or scheduled jobs.
+
 ## Optional Cloudflare R2 backup
 
 R2 backup is opt-in per backend. In the signed-in console, select a paired backend and provide:
@@ -96,7 +113,7 @@ R2 backup is opt-in per backend. In the signed-in console, select a paired backe
 
 The browser sends these values directly to the paired backend using a one-use `backup` grant. The hosted control plane receives no R2 credential. The backend encrypts its local configuration with AES-256-GCM using key material derived from its pairing identity. During backup, rclone crypt encrypts CAR contents and names before they reach R2.
 
-Users who do not want R2 simply leave the feature unconfigured. Removing the configuration does not delete existing snapshots.
+Backups start off. Saving a new connection enables an initial snapshot within a minute. The running agent checks recursive pins and file metadata hourly, skipping unchanged snapshots for up to a day. This is versioned recovery, not live replication. Check the first successful snapshot before relying on it. Storage and operation charges may apply. Pause, resume, replace credentials or disconnect from Backups. Keep the bucket private. Public access is a bucket-wide decision made separately in Cloudflare, not an IPFS visibility setting. Removing the configuration does not delete existing snapshots.
 
 ## Recovery and limitations
 

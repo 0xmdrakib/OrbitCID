@@ -1,3 +1,6 @@
+import { Catalog } from "../../backend/catalog.mjs";
+import { provider } from "../../backend/provider.mjs";
+import { dirname, join } from "node:path";
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import { Readable } from "node:stream";
@@ -26,7 +29,13 @@ function loadPairing() {
 
 const pairing = loadPairing();
 const grantVerifier = pairing ? new GrantVerifier(pairing) : null;
-const backupManager = pairing ? new R2BackupManager(pairing, { kuboApi: kubo }) : null;
+const catalog=pairing?new Catalog(join(dirname(pairingPath),"catalog.sqlite"),pairing):null;
+const backupManager = pairing ? new R2BackupManager(pairing, { kuboApi: kubo, catalog, verify:true }) : null;
+if(backupManager) {
+  const tick=()=>backupManager.schedule().catch(()=>console.warn("Backup scheduler unavailable"));
+  setInterval(tick,60_000).unref();
+  void tick();
+}
 const rateWindows = new Map();
 
 function tenantAuthorized(request, requiredScope, consume = false) {
@@ -83,7 +92,8 @@ async function nodeStatus() {
   ]);
   const identity = await identityResponse.json();
   const peers = await peersResponse.json();
-  return { peerId: String(identity.ID || ""), peers: Array.isArray(peers.Peers) ? peers.Peers.length : 0 };
+  const storage=await fetch(new URL("/api/v0/repo/stat?size-only=true",kubo),{method:"POST",signal:AbortSignal.timeout(2500)}).then(r=>r.ok?r.json():null).catch(()=>null);
+  return {repoBytes:storage?.RepoSize,repoLimit:storage?.StorageMax, peerId: String(identity.ID || ""), peers: Array.isArray(peers.Peers) ? peers.Peers.length : 0 };
 }
 
 function validCid(value) {
@@ -157,6 +167,7 @@ async function proxyAdd(request, response) {
   else response.end();
 }
 
+const handleProvider=provider({catalog,tenantAuthorized,kuboPost,json,readJson,corsHeaders,maxUploadBytes});
 const server = http.createServer(async (request, response) => {
   try {
     if (request.method === "OPTIONS") {
@@ -174,13 +185,14 @@ const server = http.createServer(async (request, response) => {
       response.end();
       return;
     }
+    if (request.url?.startsWith("/v2/") || request.url?.startsWith("/ipfs/")) return await handleProvider(request,response);
     if (request.url === "/healthz" && request.method === "GET") {
       await kuboPost("/api/v0/id");
       return json(response, 200, { ok: true, paired: Boolean(pairing) }, request);
     }
     if (request.url === "/v1/tenant/health" && request.method === "GET") {
       if (!tenantAuthorized(request, "read")) return json(response, 401, { error: "unauthorized" }, request);
-      return json(response, 200, { ok: true, ...(await nodeStatus()), connectionId: pairing.connectionId }, request);
+      return json(response, 200, { ok: true, providerVersion: 2, ...(await nodeStatus()), connectionId: pairing.connectionId }, request);
     }
     if (["GET", "HEAD"].includes(request.method || "") && request.url?.startsWith("/v1/ipfs/")) {
       if (!tenantAuthorized(request, "read")) return json(response, 401, { error: "unauthorized" }, request);
@@ -203,12 +215,17 @@ const server = http.createServer(async (request, response) => {
       if (!validCid(String(body.cid || "")) || !["pin", "unpin"].includes(body.action)) throw new Error("A valid action and CID are required");
       const argument = encodeURIComponent(String(body.cid));
       const endpoint = body.action === "pin" ? `/api/v0/pin/add?recursive=true&arg=${argument}` : `/api/v0/pin/rm?arg=${argument}`;
+      if(body.action==="unpin" && catalog.find(body.cid)) return json(response,409,{error:"Manage this pin in Files"},request);
       await kuboPost(endpoint);
       return json(response, 200, { ok: true, cid: body.cid, action: body.action }, request);
     }
     if (request.url === "/v1/backup/r2" && request.method === "GET") {
       if (!tenantAuthorized(request, "backup")) return json(response, 401, { error: "unauthorized" }, request);
       return json(response, 200, await backupManager.status(), request);
+    }
+    if (request.url === "/v1/backup/r2/schedule" && request.method === "POST") {
+      if(!tenantAuthorized(request,"backup",true)) return json(response,401,{error:"unauthorized"},request);
+      return json(response,200,await backupManager.toggle((await readJson(request)).enabled),request);
     }
     if (request.url === "/v1/backup/r2" && request.method === "PUT") {
       if (!tenantAuthorized(request, "backup", true)) return json(response, 401, { error: "unauthorized" }, request);
@@ -231,4 +248,4 @@ const server = http.createServer(async (request, response) => {
   }
 });
 
-server.listen(port, "0.0.0.0");
+server.listen(port, process.env.AGENT_HOST || "0.0.0.0");

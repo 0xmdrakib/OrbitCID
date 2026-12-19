@@ -79,7 +79,7 @@ services:
     profiles: ["backup"]
     environment:
       KUBO_API: http://kubo:5001
-      RCLONE_REMOTE: ${RCLONE_REMOTE:?RCLONE_REMOTE is required}
+      RCLONE_REMOTE: ${RCLONE_REMOTE:-}
       RCLONE_CONFIG: /config/rclone/rclone.conf
       RCLONE_CONFIG_PASS: ${RCLONE_CONFIG_PASS:-}
       RETENTION_DAYS: ${RETENTION_DAYS:-30}

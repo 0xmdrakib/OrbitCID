@@ -6,7 +6,7 @@ import { withTenant } from "@/lib/database";
 import { assertSameOrigin, requireSession, unauthorized } from "@/lib/session";
 
 export const runtime = "nodejs";
-const scope = z.enum(["read", "write", "pin", "publish", "export", "backup"]);
+const scope = z.enum(["read", "write", "pin", "publish", "export", "backup", "keys"]);
 const inputSchema = z.object({ connectionId: z.string().uuid(), scopes: z.array(scope).min(1).max(6) }).strict();
 
 export async function POST(request: Request) {

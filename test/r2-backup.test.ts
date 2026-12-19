@@ -34,6 +34,13 @@ describe("optional R2 backup configuration", () => {
     expect(stored).not.toContain("access_key_1234567890");
     expect(status).toMatchObject({ configured: true, provider: "cloudflare-r2", bucket: "orbitcid-backup", prefix: "owner/backups", retentionDays: 30 });
     expect(JSON.stringify(status)).not.toContain(secret);
+    expect(status.enabled).toBe(false);
+    await manager.schedule();
+    expect((await manager.status()).lastStartedAt).toBeNull();
+    expect((await manager.toggle(true)).enabled).toBe(true);
+    expect((await manager.toggle(false)).enabled).toBe(false);
+    await expect(manager.save({accountId:"0".repeat(32),accessKeyId:"a".repeat(24),secretAccessKey:secret+"\ninjected=true",bucket:"demo"})).rejects.toThrow();
+    expect((await manager.status()).bucket).toBe("orbitcid-backup");
 
     expect(await manager.remove()).toMatchObject({ configured: false, state: "not_configured" });
   });

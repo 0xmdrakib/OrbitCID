@@ -3,6 +3,7 @@ FROM node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a55
 RUN apk add --no-cache bash ca-certificates curl jq coreutils
 COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 COPY infra/kubo/bridge.mjs /app/infra/kubo/bridge.mjs
+COPY backend/catalog.mjs backend/provider.mjs /app/backend/
 COPY backend/grant-auth.mjs /app/backend/grant-auth.mjs
 COPY backend/r2-backup.mjs /app/backend/r2-backup.mjs
 COPY backend/r2-restore.mjs /app/backend/r2-restore.mjs

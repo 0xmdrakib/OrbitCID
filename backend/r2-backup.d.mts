@@ -1,4 +1,5 @@
 export interface R2BackupConfig {
+  enabled?: boolean;
   accountId: string;
   accessKeyId: string;
   secretAccessKey: string;
@@ -8,6 +9,7 @@ export interface R2BackupConfig {
 }
 
 export interface R2BackupStatus {
+  enabled?: boolean;
   configured: boolean;
   provider: "cloudflare-r2";
   state: string;
@@ -24,6 +26,8 @@ export class R2BackupManager {
   constructor(pairing: Record<string, unknown>, options?: { configPath?: string; statusPath?: string; backupDirectory?: string; kuboApi?: string; script?: string });
   save(input: R2BackupConfig): Promise<R2BackupStatus>;
   remove(): Promise<R2BackupStatus>;
+  toggle(enabled: boolean): Promise<R2BackupStatus>;
+  schedule(): Promise<void>;
   status(): Promise<R2BackupStatus>;
   start(): Promise<R2BackupStatus & { accepted: boolean }>;
   restore(snapshot?: string): Promise<string>;

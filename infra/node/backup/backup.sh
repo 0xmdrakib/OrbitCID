@@ -5,8 +5,13 @@ KUBO_API="${KUBO_API:-http://kubo:5001}"
 REMOTE="${RCLONE_REMOTE:?RCLONE_REMOTE is required}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 WORK_ROOT="${BACKUP_WORK_ROOT:-/backups}"
+RETENTION_DAYS="${RETENTION_DAYS:-0}"
 WORK="$WORK_ROOT/snapshot-$STAMP"
-mkdir -p "$WORK/cars"
+mkdir -p "$WORK_ROOT"
+mkdir -m 700 "$WORK"
+trap 'rm -rf -- "$WORK"' EXIT
+mkdir "$WORK/cars"
+if [[ -n "${FILE_INDEX:-}" ]]; then cp "$FILE_INDEX" "$WORK/files.json"; fi
 
 curl --fail --silent --show-error --request POST "$KUBO_API/api/v0/id" | jq -r '.ID' > "$WORK/peer-id.txt"
 curl --fail --silent --show-error --request POST "$KUBO_API/api/v0/pin/ls?type=recursive&enc=json" \

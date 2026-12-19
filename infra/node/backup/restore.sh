@@ -6,7 +6,7 @@ REMOTE="${RCLONE_REMOTE:?RCLONE_REMOTE is required}"
 WORK_ROOT="${BACKUP_WORK_ROOT:-/backups}"
 SNAPSHOT="${1:-}"
 if [[ -z "$SNAPSHOT" ]]; then
-  SNAPSHOT="$(rclone lsf "$REMOTE/snapshots" --dirs-only | sed 's:/$::' | LC_ALL=C sort | tail -n 1)"
+  SNAPSHOT="$(rclone cat "$REMOTE/latest.json" | jq -er '.createdAt')"
 fi
 [[ "$SNAPSHOT" =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || { echo "A valid snapshot timestamp is required" >&2; exit 1; }
 
@@ -15,7 +15,7 @@ rm -rf "$WORK"
 mkdir -p "$WORK"
 rclone copy "$REMOTE/snapshots/$SNAPSHOT" "$WORK" --checksum
 
-(cd "$WORK" && sha256sum --check sha256sums.txt)
+if [[ -s "$WORK/sha256sums.txt" ]]; then (cd "$WORK" && sha256sum --check sha256sums.txt); fi
 jq -e '.version == 1 and (.roots | type == "array")' "$WORK/manifest.json" >/dev/null
 
 while IFS= read -r cid; do
@@ -28,5 +28,9 @@ while IFS= read -r cid; do
   grep -Fq "$cid" <<< "$output"
   curl --fail --silent --show-error --request POST "$KUBO_API/api/v0/pin/add?recursive=true&arg=$cid" >/dev/null
 done < "$WORK/pins.txt"
+
+if [[ -f "$WORK/files.json" && -f /app/backend/catalog.mjs ]]; then
+  node /app/backend/catalog.mjs --restore "$WORK/files.json"
+fi
 
 echo "Restore completed from: $REMOTE/snapshots/$SNAPSHOT"

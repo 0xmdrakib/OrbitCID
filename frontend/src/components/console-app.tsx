@@ -14,6 +14,7 @@ import { BrandMark } from "./brand-mark";
 import { Icon } from "./icons";
 
 import { NodeSetup, type Claim } from "./node-pair";
+import { ProviderPanel } from "./provider-panel";
 import { NodeOverview } from "./node-overview";
 
 export interface Connection {
@@ -33,11 +34,8 @@ interface Activity {
   created_at: string;
 }
 
-interface Pin {
-  cid: string;
-  type: string;
-}
 interface BackupStatus {
+  enabled?: boolean;
   configured: boolean;
   provider: string;
   bucket?: string;
@@ -52,6 +50,8 @@ interface BackupStatus {
 }
 export interface NodeHealth {
   state: "checking" | "online" | "offline";
+  repoBytes?: number;
+  repoLimit?: number;
   peers?: number;
   peerId?: string;
   checkedAt?: string;
@@ -100,11 +100,6 @@ export function ConsoleApp() {
 function Workspace({ user }: { user: { name: string } }) {
   const [view, setView] = useState("Overview");
   const [loading, setLoading] = useState(true);
-  const [pinsLoaded, setPinsLoaded] = useState(false);
-  const [uploadCid, setUploadCid] = useState("");
-  const [fileKey, setFileKey] = useState(0);
-  const [search, setSearch] = useState("");
-  const [limit, setLimit] = useState(30);
   async function copy(value: string) {
     try {
       await navigator.clipboard.writeText(value);
@@ -124,9 +119,7 @@ function Workspace({ user }: { user: { name: string } }) {
   const [busy, setBusy] = useState(false);
   const [activeConnectionId, setActiveConnectionId] = useState("");
   const [preferences, setPreferences] = useState<Preferences | null>(null);
-  const [pins, setPins] = useState<Pin[]>([]);
-  const [pinCid, setPinCid] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+  const [editing, setEditing] = useState(false);
   const [backupStatus, setBackupStatus] = useState<BackupStatus | null>(null);
   const [r2AccountId, setR2AccountId] = useState("");
   const [r2AccessKeyId, setR2AccessKeyId] = useState("");
@@ -168,14 +161,7 @@ function Workspace({ user }: { user: { name: string } }) {
   }, [refresh]);
 
   useEffect(() => {
-    setFile(null);
-    setFileKey((k) => k + 1);
-    setPinCid("");
-    setPins([]);
-    setPinsLoaded(false);
-    setUploadCid("");
-    setLimit(30);
-    setSearch("");
+    setEditing(false);
     setBackupStatus(null);
     setR2AccountId("");
     setR2AccessKeyId("");
@@ -243,12 +229,11 @@ function Workspace({ user }: { user: { name: string } }) {
         signal: AbortSignal.timeout(12_000),
       });
       if (!response.ok) throw new Error(`Backend returned ${response.status}`);
-      const result = (await response.json()) as {
-        peers?: number;
-        peerId?: string;
-      };
+      const result = (await response.json()) as NodeHealth;
       const health: NodeHealth = {
         state: "online",
+        repoBytes: result.repoBytes,
+        repoLimit: result.repoLimit,
         peers: result.peers ?? 0,
         peerId: result.peerId,
         checkedAt: new Date().toISOString(),
@@ -334,7 +319,7 @@ function Workspace({ user }: { user: { name: string } }) {
   async function revoke(connection: Connection) {
     if (
       !window.confirm(
-        `Revoke ${connection.name}? Its old grants will expire within five minutes.`,
+        `Revoke ${connection.name}? Dashboard grants expire within five minutes. Revoke project keys and pause backups separately before disconnecting.`,
       )
     )
       return;
@@ -375,6 +360,7 @@ function Workspace({ user }: { user: { name: string } }) {
   }
   async function saveActivity(
     action:
+      | "file.downloaded"
       | "file.uploaded"
       | "pin.created"
       | "pin.removed"
@@ -395,119 +381,14 @@ function Workspace({ user }: { user: { name: string } }) {
       }),
     });
   }
-  async function loadPins(nested = false) {
-    if (!nested) {
-      setBusy(true);
-      setNotice("");
-    }
-    try {
-      const access = await grant(["read"]);
-      const response = await fetch(`${access.endpoint}/v1/pins`, {
-        headers: { Authorization: `Bearer ${access.token}` },
-      });
-      if (!response.ok) throw new Error(`Backend returned ${response.status}`);
-      const body = (await response.json()) as {
-        Keys?: Record<string, { Type?: string }>;
-      };
-      setPinsLoaded(true);
-      setPins(
-        Object.entries(body.Keys || {}).map(([cid, value]) => ({
-          cid,
-          type: value.Type || "recursive",
-        })),
-      );
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not load pins");
-    } finally {
-      if (!nested) setBusy(false);
-    }
-  }
-  async function upload(event: FormEvent) {
-    event.preventDefault();
-    if (!file || !activeConnection) return;
-    setBusy(true);
-    setNotice("");
-    try {
-      const access = await grant(["write"]);
-      const form = new FormData();
-      form.append("file", file, file.name);
-      const response = await fetch(`${access.endpoint}/v1/ipfs/add`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${access.token}` },
-        body: form,
-      });
-      if (!response.ok) throw new Error(`Upload failed (${response.status})`);
-      const lines = (await response.text())
-        .trim()
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => JSON.parse(line) as { Hash?: string; Name?: string });
-      const result = lines.at(-1);
-      if (!result?.Hash) throw new Error("Backend did not return a CID");
-      const uploadedFile = file;
-      let activitySaved = true;
-      try {
-        await saveActivity("file.uploaded", result.Hash, {
-          name: uploadedFile.name,
-          size: uploadedFile.size,
-        });
-      } catch {
-        activitySaved = false;
-      }
-      setNotice(
-        `Uploaded ${uploadedFile.name} · ${result.Hash}${activitySaved ? "" : " · activity sync needs retry"}`,
-      );
-      setUploadCid(result.Hash);
-      setFile(null);
-      setFileKey((k) => k + 1);
-      await loadPins(true);
-      await refresh();
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Upload failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function changePin(action: "pin" | "unpin", cid = pinCid) {
-    if (
-      action === "unpin" &&
-      !window.confirm(
-        "Unpin this CID from " +
-          activeConnection?.name +
-          "? It may be removed during garbage collection.",
-      )
-    )
-      return;
-    if (!activeConnection || !cid) return;
-    setBusy(true);
-    setNotice("");
-    try {
-      const access = await grant(["pin"]);
-      const response = await fetch(`${access.endpoint}/v1/pins`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${access.token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ action, cid }),
-      });
-      if (!response.ok) throw new Error(`Backend returned ${response.status}`);
-      await saveActivity(action === "pin" ? "pin.created" : "pin.removed", cid);
-      setPinCid("");
-      await loadPins(true);
-      await refresh();
-    } catch (error) {
-      setNotice(
-        error instanceof Error ? error.message : `Could not ${action} CID`,
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
   async function backupRequest(path = "/v1/backup/r2", init?: RequestInit) {
     const access = await grant(["backup"]);
+    if (access.endpoint !== activeConnection?.endpoint)
+      throw Error("Node changed. Reopen Backups.");
     const response = await fetch(`${access.endpoint}${path}`, {
       ...init,
+      redirect: "error",
+      credentials: "omit",
       headers: {
         Authorization: `Bearer ${access.token}`,
         ...(init?.body ? { "Content-Type": "application/json" } : {}),
@@ -542,6 +423,7 @@ function Workspace({ user }: { user: { name: string } }) {
       const status = await backupRequest("/v1/backup/r2", {
         method: "PUT",
         body: JSON.stringify({
+          enabled: true,
           accountId: r2AccountId,
           accessKeyId: r2AccessKeyId,
           secretAccessKey: r2SecretAccessKey,
@@ -551,6 +433,7 @@ function Workspace({ user }: { user: { name: string } }) {
         }),
       });
       setBackupStatus(status);
+      setEditing(false);
       setR2SecretAccessKey("");
       setR2AccessKeyId("");
       setR2AccountId("");
@@ -636,20 +519,58 @@ function Workspace({ user }: { user: { name: string } }) {
       setBusy(false);
     }
   }
-  const matches = pins.filter((pin) => pin.cid.includes(search.trim()));
   function open(name: string) {
     if (view !== name) {
-      setFile(null);
+      setEditing(false);
       setR2SecretAccessKey("");
       setR2AccessKeyId("");
+      setR2AccountId("");
     }
     setView(name);
     setNotice("");
-    if (name === "Files" && activeConnection && !pinsLoaded) void loadPins();
-    if (name === "Backups" && activeConnection && !backupStatus)
-      void loadBackupStatus();
     if (name === "Activity") void loadActivity(technical);
     if (name === "Settings") window.scrollTo(0, 0);
+  }
+  const readStatus = useEffectEvent(async (signal: AbortSignal) => {
+    try {
+      const result = await backupRequest("/v1/backup/r2", { signal });
+      if (!signal.aborted) setBackupStatus(result);
+    } catch {
+      if (!signal.aborted)
+        setNotice(
+          "Could not reach the backup service. Check your agent and retry.",
+        );
+    }
+  });
+  useEffect(() => {
+    if (view !== "Backups" || !activeConnectionId || busy || editing) return;
+    const controller = new AbortController();
+    void readStatus(controller.signal);
+    const poll = window.setInterval(
+      () => {
+        if (!document.hidden) void readStatus(controller.signal);
+      },
+      backupStatus?.state === "running" ? 8000 : 60000,
+    );
+    return () => {
+      controller.abort();
+      window.clearInterval(poll);
+    };
+  }, [view, activeConnectionId, busy, editing, backupStatus?.state]);
+  async function toggleSchedule() {
+    setBusy(true);
+    try {
+      setBackupStatus(
+        await backupRequest("/v1/backup/r2/schedule", {
+          method: "POST",
+          body: JSON.stringify({ enabled: !backupStatus?.enabled }),
+        }),
+      );
+    } catch {
+      setNotice("Schedule not updated. Update the agent and retry.");
+    } finally {
+      setBusy(false);
+    }
   }
   const showSettings = useEffectEvent(() => {
     if (busy) {
@@ -689,8 +610,8 @@ function Workspace({ user }: { user: { name: string } }) {
     <main className="console-main">
       <div className="workspace-title">
         <div>
-          <p className="eyebrow">Workspace</p>
-          <h1>{user.name || "My console"}</h1>
+          <p className="eyebrow">{user.name || "My workspace"}</p>
+          <h1>{view === "Connect" ? "Connect a node" : view}</h1>
         </div>
         {view === "Connect" ? (
           <button disabled={busy} onClick={() => open("Overview")}>
@@ -721,18 +642,23 @@ function Workspace({ user }: { user: { name: string } }) {
       </div>
       {view !== "Connect" && (
         <nav className="views" aria-label="Workspace">
-          {["Overview", "Files", "Backups", "Activity", "Settings"].map(
-            (name) => (
-              <button
-                key={name}
-                disabled={busy || loading}
-                aria-pressed={view === name}
-                onClick={() => open(name)}
-              >
-                {name}
-              </button>
-            ),
-          )}
+          {[
+            "Overview",
+            "Files",
+            "API keys",
+            "Backups",
+            "Activity",
+            "Settings",
+          ].map((name) => (
+            <button
+              key={name}
+              disabled={busy || loading}
+              aria-pressed={view === name}
+              onClick={() => open(name)}
+            >
+              {name}
+            </button>
+          ))}
           {claim && (
             <button
               className="resume-pair"
@@ -752,14 +678,16 @@ function Workspace({ user }: { user: { name: string } }) {
       {loading && <p role="status">Loading nodes…</p>}
       {!loading &&
         !activeConnection &&
-        (view === "Files" || view === "Backups") && (
+        (view === "Files" || view === "API keys" || view === "Backups") && (
           <div className="console-panel empty-state">
             <Icon name="server" size={32} />
             <h2>Connect a node first</h2>
             <p>
               {view === "Files"
                 ? "Upload and pin files on your own server."
-                : "Store encrypted copies of your node in an R2 bucket."}
+                : view === "API keys"
+                  ? "Create project keys and get your gateway URL."
+                  : "Store encrypted copies of your node in an R2 bucket."}
             </p>
             <button className="ink-button" onClick={() => open("Connect")}>
               Set up a node <Icon name="arrow" />
@@ -828,115 +756,15 @@ function Workspace({ user }: { user: { name: string } }) {
           />
         </>
       )}
-      {view === "Files" && activeConnection && (
-        <section className="workspace-section">
-          <div className="console-grid">
-            <form className="console-panel upload-panel" onSubmit={upload}>
-              <p className="eyebrow">Direct transfer</p>
-              <h3>Upload a file</h3>
-              <p>
-                IPFS content can be public. Encrypt sensitive files before
-                uploading.
-              </p>
-              <label className="file-drop">
-                <input
-                  aria-label="Choose a file"
-                  key={fileKey}
-                  disabled={busy}
-                  type="file"
-                  onChange={(event) => setFile(event.target.files?.[0] || null)}
-                  required
-                />
-                <strong>{file?.name || "Choose a file"}</strong>
-                <small>
-                  {file
-                    ? `${file.size.toLocaleString()} bytes`
-                    : "The file streams directly to your backend."}
-                </small>
-              </label>
-              <button className="ink-button wide" disabled={busy || !file}>
-                Upload and pin <Icon name="arrow" />
-              </button>
-              {uploadCid && (
-                <div className="claim-box">
-                  <small>Last upload</small>
-                  <code>{uploadCid}</code>
-                  <button type="button" onClick={() => void copy(uploadCid)}>
-                    Copy CID
-                  </button>
-                </div>
-              )}
-            </form>
-            <div className="console-panel pins-panel">
-              <div className="panel-head">
-                <div>
-                  <p className="eyebrow">RECURSIVE PINS</p>
-                  <h3>Pinned content</h3>
-                </div>
-                <button
-                  className="refresh-button"
-                  onClick={() => void loadPins()}
-                  disabled={busy}
-                >
-                  Refresh
-                </button>
-              </div>
-              <div className="pin-input">
-                <input
-                  aria-label="Content ID"
-                  placeholder="Paste a CID"
-                  value={pinCid}
-                  onChange={(event) => setPinCid(event.target.value.trim())}
-                />
-                <button
-                  onClick={() => void changePin("pin")}
-                  disabled={busy || !pinCid}
-                >
-                  Pin
-                </button>
-              </div>
-              {pins.length > 0 && (
-                <input
-                  type="search"
-                  placeholder="Search by CID"
-                  aria-label="Search pins by CID"
-                  value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value);
-                    setLimit(30);
-                  }}
-                />
-              )}
-              {matches.length ? (
-                <div className="pin-list">
-                  {matches.slice(0, limit).map((pin) => (
-                    <div key={pin.cid}>
-                      <code>{pin.cid}</code>
-                      <button onClick={() => void copy(pin.cid)}>Copy</button>
-                      <button
-                        onClick={() => void changePin("unpin", pin.cid)}
-                        disabled={busy}
-                      >
-                        Unpin
-                      </button>
-                    </div>
-                  ))}
-                  {matches.length > limit && (
-                    <button onClick={() => setLimit(limit + 30)}>
-                      Show more
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <div className="empty-state compact">
-                  <p>
-                    {pinsLoaded ? "No matching pins." : "Refresh to load pins."}
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
+      {activeConnection && (view === "Files" || view === "API keys") && (
+        <ProviderPanel
+          key={activeConnection.id + view}
+          node={activeConnection}
+          view={view}
+          grant={grant}
+          copy={copy}
+          log={saveActivity}
+        />
       )}
       {view === "Backups" && activeConnection && (
         <section className="console-panel backup-panel">
@@ -959,21 +787,40 @@ function Workspace({ user }: { user: { name: string } }) {
           </div>
           {!backupStatus ? (
             <p>Check the current configuration before making changes.</p>
-          ) : backupStatus.configured ? (
+          ) : !backupStatus.configured && !editing ? (
+            <div className="backup-off">
+              <Icon name="shield" size={32} />
+              <div>
+                <h3>Backups are off</h3>
+                <p>
+                  Use a dedicated private bucket. Your first encrypted snapshot
+                  starts within a minute, then the agent checks hourly while
+                  running. Storage charges may apply.
+                </p>
+              </div>
+              <button className="ink-button" onClick={() => setEditing(true)}>
+                Set up R2
+              </button>
+            </div>
+          ) : !editing ? (
             <div className="backup-summary">
               <div>
-                <small>PRIVATE BUCKET</small>
+                <small>ENCRYPTED SNAPSHOTS</small>
                 <strong>{backupStatus.bucket}</strong>
                 <code>
                   {backupStatus.prefix} · account {backupStatus.accountHint}
                 </code>
               </div>
               <div>
-                <small>BACKUP STATE</small>
+                <small>
+                  {backupStatus.enabled
+                    ? "HOURLY SYNC ON"
+                    : "AUTOMATIC SYNC OFF"}
+                </small>
                 <strong>{backupStatus.state.replaceAll("_", " ")}</strong>
                 <span>
                   {backupStatus.lastCompletedAt
-                    ? `Last completed ${new Date(backupStatus.lastCompletedAt).toLocaleString()}`
+                    ? `Last successful snapshot ${new Date(backupStatus.lastCompletedAt).toLocaleString()}`
                     : "No completed backup yet"}
                 </span>
               </div>
@@ -993,12 +840,65 @@ function Workspace({ user }: { user: { name: string } }) {
                   onClick={() => void removeBackup()}
                   disabled={busy}
                 >
-                  Remove configuration
+                  Disconnect R2
                 </button>
+                <button
+                  disabled={busy || backupStatus.state === "running"}
+                  onClick={toggleSchedule}
+                >
+                  {backupStatus.enabled ? "Pause sync" : "Enable hourly sync"}
+                </button>
+                <button
+                  disabled={busy || backupStatus.state === "running"}
+                  onClick={() => {
+                    setR2Bucket(backupStatus.bucket || "");
+                    setR2Prefix(backupStatus.prefix || "orbitcid");
+                    setR2RetentionDays(backupStatus.retentionDays || 30);
+                    setEditing(true);
+                  }}
+                >
+                  Edit connection
+                </button>
+              </div>
+              <div className="access-note">
+                <details>
+                  <summary>Bucket privacy &amp; public access</summary>
+                  <p>
+                    Keep public access off for backups. To expose encrypted
+                    objects, use a dedicated bucket and enable a custom domain
+                    in Cloudflare. This applies to the whole bucket, not just
+                    this prefix. OrbitCID cannot inspect access settings with an
+                    object key.
+                  </p>
+                  <a
+                    href="https://dash.cloudflare.com/?to=/:account/r2/overview"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Manage bucket access ↗
+                  </a>
+                </details>
               </div>
             </div>
           ) : (
-            <form className="backup-form" onSubmit={configureBackup}>
+            <form className="backup-form stack" onSubmit={configureBackup}>
+              <h3>
+                {backupStatus.configured
+                  ? "Replace credentials"
+                  : "Connect a private bucket"}
+              </h3>
+              <p>
+                In Cloudflare R2, create a dedicated bucket and a token scoped
+                to that bucket. Re-enter credentials when editing. Saving
+                enables hourly backups.
+              </p>
+              <a
+                href="https://developers.cloudflare.com/r2/api/tokens/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Find your R2 credentials ↗
+              </a>
               <div className="backup-fields">
                 <label>
                   Cloudflare account ID
@@ -1076,7 +976,19 @@ function Workspace({ user }: { user: { name: string } }) {
                 </p>
               </div>
               <button className="ink-button" disabled={busy}>
-                Save encrypted backup configuration <Icon name="arrow" />
+                Save &amp; enable backups <Icon name="arrow" />
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setEditing(false);
+                  setR2AccessKeyId("");
+                  setR2AccountId("");
+                  setR2SecretAccessKey("");
+                }}
+              >
+                Cancel
               </button>
             </form>
           )}

@@ -1,0 +1,11 @@
+**
+!backend/
+!backend/*.mjs
+!infra/
+!infra/kubo/
+!infra/kubo/bridge.mjs
+!infra/node/
+!infra/node/backup/
+!infra/node/backup/*.sh
+!infra/node/agent/
+!infra/node/agent/Dockerfile

@@ -185,20 +185,36 @@ export function NodeSetup({
               for your node.
             </p>
             <details>
-              <summary>First time setting up?</summary>
+              <summary>1 · Install on a PC or VPS</summary>
+              <p>In a terminal with Git and Docker Compose, run:</p>
+              {command("git clone https://github.com/0xmdrakib/OrbitCID.git")}
+              {command("cd OrbitCID/infra/node")}
+              {command("cp ../../backend/.env.example ../../backend/.env")}
+            </details>
+            <details>
+              <summary>2 · Set the two addresses</summary>
               <p>
-                On your server, copy <code>backend/.env.example</code> to{" "}
-                <code>backend/.env</code>. Set the frontend origin to this site
-                and the backend URL to your HTTPS address. Keep Kubo RPC
-                private.
+                Edit <code>backend/.env</code>. Use this exact dashboard
+                address:
+              </p>
+              {command("ORBITCID_FRONTEND_ORIGIN=" + window.location.origin)}
+              <p>
+                Set ORBITCID_BACKEND_PUBLIC_URL to your own HTTPS agent address.
+                Route it to 127.0.0.1:8788 with a reverse proxy. Only expose TCP
+                and UDP 4001 for the swarm. Never publish ports 5001 or 8080.
               </p>
               <a href={guide} target="_blank" rel="noreferrer">
                 Read the setup guide <Icon name="arrow" />
               </a>
+            </details>
+            <details>
+              <summary>3 · Start Kubo and the agent</summary>
               <p>
                 From <code>infra/node</code>, start the services.
               </p>
               {command(docker + " up -d --build kubo agent")}
+              {command(docker + " ps")}
+              <p>Continue when both services are healthy.</p>
             </details>
             <button className="ink-button" onClick={() => setReady(true)}>
               My server is ready <Icon name="arrow" />

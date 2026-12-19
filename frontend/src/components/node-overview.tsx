@@ -28,7 +28,10 @@ export function NodeOverview({
         <div className="status-panel">
           <Icon name="server" size={38} />
           <h2>Connect your first node</h2>
-          <p>Pair a server you control to start uploading and pinning files.</p>
+          <p>
+            Run Kubo on your PC or VPS. Pair it once to unlock file storage,
+            project API keys and your gateway. Backups are optional.
+          </p>
           <button disabled={busy} onClick={() => open("Connect")}>
             Connect node <Icon name="arrow" />
           </button>
@@ -86,6 +89,28 @@ export function NodeOverview({
               </dd>
             </div>
           </dl>
+          {online &&
+            status.repoBytes != null &&
+            Number(status.repoLimit) > 0 && (
+              <div className="usage">
+                <span>Repository storage</span>
+                <span>
+                  {(status.repoBytes / 1048576).toLocaleString(undefined, {
+                    maximumFractionDigits: 1,
+                  })}{" "}
+                  MiB /{" "}
+                  {(status.repoLimit! / 1073741824).toLocaleString(undefined, {
+                    maximumFractionDigits: 1,
+                  })}{" "}
+                  GiB
+                </span>
+                <progress
+                  aria-label="Repository storage"
+                  value={status.repoBytes}
+                  max={status.repoLimit}
+                />
+              </div>
+            )}
           {down && (
             <details>
               <summary>Troubleshoot connection</summary>
@@ -105,6 +130,9 @@ export function NodeOverview({
             <Icon name="database" />
             Upload &amp; manage pins
             <Icon name="arrow" />
+          </button>
+          <button disabled={busy} onClick={() => open("API keys")}>
+            <Icon name="link" /> API keys &amp; gateway <Icon name="arrow" />
           </button>
           <button disabled={busy} onClick={() => open("Backups")}>
             <Icon name="shield" />

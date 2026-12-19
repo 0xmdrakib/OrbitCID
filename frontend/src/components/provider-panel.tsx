@@ -1,0 +1,585 @@
+import { useEffect, useState } from "react";
+import type { Connection } from "./console-app";
+import { Icon } from "./icons";
+
+type FileRow = {
+  cid: string;
+  name: string;
+  project: string;
+  visibility: string;
+  bytes: number | null;
+};
+type Key = {
+  name: string;
+  id: string;
+  project: string;
+  scope: string;
+  expires: number;
+};
+type Grant = (scopes: string[]) => Promise<{ endpoint: string; token: string }>;
+type Props = {
+  node: Connection;
+  view: string;
+  grant: Grant;
+  copy: (s: string) => void;
+  log: (
+    action: "file.uploaded" | "file.downloaded" | "pin.created" | "pin.removed",
+    subject: string,
+  ) => Promise<void>;
+};
+export function ProviderPanel({ node, view, grant, copy, log }: Props) {
+  const filesView = view === "Files";
+  const [files, setFiles] = useState<FileRow[]>([]);
+  const [keys, setKeys] = useState<Key[]>([]);
+  const [busy, setBusy] = useState(true);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState("");
+  const [secret, setSecret] = useState("");
+  const [query, setQuery] = useState("");
+  const [project, setProject] = useState("default");
+  const [filter, setFilter] = useState("all");
+  const [visibility, setVisibility] = useState("public");
+  const [file, setFile] = useState<File | null>(null);
+  const [pin, setPin] = useState("");
+  const [limit, setLimit] = useState(25);
+  const [message, setMessage] = useState("");
+  const base = node.endpoint;
+  const gateway = base + "/ipfs/";
+  async function request(
+    path: string,
+    scope: string,
+    init: RequestInit = {},
+    binary = false,
+  ) {
+    const access = await grant([scope]);
+    if (access.endpoint !== base)
+      throw Error("Node changed. Reload your workspace.");
+    const res = await fetch(base + "/v2/" + path, {
+      ...init,
+      redirect: "error",
+      cache: "no-store",
+      credentials: "omit",
+      headers: { Authorization: "Bearer " + access.token, ...init.headers },
+    });
+    if (!res.ok) {
+      if (res.status === 404 && !init.method)
+        throw Error(
+          "Update the OrbitCID agent on this server to use Files and API keys.",
+        );
+      throw Error(
+        (await res.json().catch(() => null))?.error ||
+          "Request failed (" + res.status + ")",
+      );
+    }
+    return binary ? res.blob() : res.json();
+  }
+  async function load() {
+    if (filesView) setFiles((await request("files", "read")).files);
+    else setKeys((await request("keys", "keys")).keys);
+    setReady(true);
+  }
+  async function run(action: () => Promise<void>) {
+    setError("");
+    setMessage("");
+    setBusy(true);
+    try {
+      await action();
+    } catch (e) {
+      setError(
+        e instanceof TypeError
+          ? "Could not reach your node. Check HTTPS and the agent."
+          : e instanceof Error
+            ? e.message
+            : "Request failed",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    void run(load);
+  }, []);
+  const matches = files.filter(
+    (f) =>
+      (filter === "all" || filter === f.visibility) &&
+      [f.cid, f.name, f.project].some((s) =>
+        s.toLowerCase().includes(query.trim().toLowerCase()),
+      ),
+  );
+  const projectInput = (
+    <label>
+      Project ID
+      <input
+        required
+        pattern="[a-z0-9][a-z0-9_\-]{0,47}"
+        maxLength={48}
+        value={project}
+        onChange={(e) => setProject(e.target.value.toLowerCase())}
+        list="project-list"
+        title="Lowercase letters, numbers, underscores or hyphens. Start with a letter or number."
+      />
+      <datalist id="project-list">
+        {[
+          ...new Set([...files, ...keys].map((i) => i.project).filter(Boolean)),
+        ].map((p) => (
+          <option key={p}>{p}</option>
+        ))}
+      </datalist>
+    </label>
+  );
+  const logAction = async (...args: Parameters<typeof log>) => {
+    await log(...args).catch(() =>
+      setError("Action succeeded but activity could not be recorded."),
+    );
+  };
+  return (
+    <section className="provider">
+      <header className="panel-head">
+        <div>
+          <p className="eyebrow">{node.name}</p>
+          <h2>{filesView ? "File library" : "Developer access"}</h2>
+        </div>
+        <button disabled={busy} onClick={() => run(load)}>
+          Refresh
+        </button>
+      </header>
+      {error && (
+        <p className="notice danger-text" role="alert">
+          {error}
+        </p>
+      )}
+      {!ready && error && (
+        <details className="console-panel">
+          <summary>Update an existing agent</summary>
+          <p>
+            After updating your repository, run in infra/node. Keep the original
+            volumes and pairing.
+          </p>
+          <code>
+            docker compose --env-file ../../backend/.env up -d --build agent
+          </code>
+        </details>
+      )}
+      {message && (
+        <p role="status" className="notice">
+          {message}
+        </p>
+      )}
+      {busy && <p role="status">Waiting for the node…</p>}
+      {ready && filesView && (
+        <div className="work-columns">
+          <form
+            className="console-panel stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!file) return;
+              const form = e.currentTarget;
+              void run(async () => {
+                const result = await request(
+                  "files?" +
+                    new URLSearchParams({
+                      project,
+                      visibility,
+                      name: file.name,
+                    }),
+                  "write",
+                  {
+                    method: "PUT",
+                    body: file,
+                    headers: { "Content-Type": "application/octet-stream" },
+                  },
+                );
+                form.reset();
+                setFile(null);
+                setQuery("");
+                setFilter("all");
+                setMessage("Pinned " + file.name + " · " + result.cid);
+                await logAction("file.uploaded", result.cid);
+                await load();
+              });
+            }}
+          >
+            <h3>Upload &amp; pin</h3>
+            {projectInput}
+            <label className="file-drop">
+              <input
+                aria-label="Choose a file"
+                required
+                type="file"
+                disabled={busy}
+                onChange={(e) => setFile(e.target.files?.[0] || null)}
+              />
+              <Icon name="database" size={26} />
+              <strong>{file?.name || "Choose or drop a file"}</strong>
+              <small>
+                {file
+                  ? file.size.toLocaleString() + " bytes"
+                  : "Direct to your node"}
+              </small>
+            </label>
+            <div className="choice">
+              {["public", "private"].map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  disabled={busy}
+                  aria-pressed={visibility === v}
+                  onClick={() => setVisibility(v)}
+                >
+                  <Icon name={v === "public" ? "orbit" : "lock"} size={17} />
+                  {v}
+                </button>
+              ))}
+            </div>
+            <small>
+              {visibility === "public"
+                ? "Anyone with the CID can read this file. Unpinning cannot recall copies."
+                : "Encrypted on your node before IPFS. Keep your pairing key safe. Limit: 16 MiB."}
+            </small>
+            {visibility === "private" && file && file.size > 16777216 && (
+              <strong role="alert">Choose a file up to 16 MiB.</strong>
+            )}
+            <button
+              className="ink-button"
+              disabled={
+                busy ||
+                !file ||
+                (visibility === "private" && file.size > 16777216)
+              }
+            >
+              Upload {visibility} file <Icon name="arrow" />
+            </button>
+          </form>
+          <section className="console-panel stack">
+            <div className="panel-head">
+              <h3>Recursive pins · {files.length}</h3>
+            </div>
+            <details>
+              <summary>Pin an existing public CID</summary>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void run(async () => {
+                    const result = await request(
+                      "files?project=" + encodeURIComponent(project),
+                      "pin",
+                      { method: "POST", body: JSON.stringify({ cid: pin }) },
+                    );
+                    setPin("");
+                    await logAction("pin.created", result.cid);
+                    await load();
+                  });
+                }}
+              >
+                <small>
+                  Pin to {project}. Existing public data cannot be made private.
+                </small>
+                <div className="pin-input">
+                  <input
+                    required
+                    value={pin}
+                    aria-label="Content ID"
+                    placeholder="Paste CID"
+                    onChange={(e) => setPin(e.target.value.trim())}
+                  />
+                  <button disabled={busy}>Pin</button>
+                </div>
+              </form>
+            </details>
+            <div className="filters">
+              <input
+                type="search"
+                aria-label="Search files"
+                placeholder="Name, project or CID"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setLimit(25);
+                }}
+              />
+              <select
+                aria-label="Visibility"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              >
+                <option value="all">All pins</option>
+                <option value="public">Public</option>
+                <option value="private">Private</option>
+                <option value="external">Kubo only</option>
+              </select>
+            </div>
+            {!matches.length && (
+              <div className="empty-state">
+                {files.length
+                  ? "No pins match this search."
+                  : "Upload a file or pin a public CID to get started."}
+              </div>
+            )}
+            {matches.slice(0, limit).map((f) => (
+              <article className="file-row" key={f.cid + ":" + f.project}>
+                <strong>{f.name}</strong>{" "}
+                <span className={"tag " + f.visibility}>
+                  {f.visibility === "external" ? "Kubo only" : f.visibility}
+                </span>
+                <small>
+                  {f.project || "Outside OrbitCID"}
+                  {f.bytes != null
+                    ? " · " + f.bytes.toLocaleString() + " bytes"
+                    : ""}
+                </small>
+                <code>{f.cid}</code>
+                <div className="row-buttons">
+                  <button onClick={() => copy(f.cid)}>Copy CID</button>
+                  {f.visibility === "public" && (
+                    <>
+                      <button onClick={() => copy(gateway + f.cid)}>
+                        Copy link
+                      </button>
+                      <a href={gateway + f.cid} rel="noreferrer">
+                        Download
+                      </a>
+                    </>
+                  )}
+                  {f.visibility === "private" && (
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        run(async () => {
+                          const blob = await request(
+                            "files/" + f.cid + "?project=" + f.project,
+                            "read",
+                            {},
+                            true,
+                          );
+                          const link = document.createElement("a");
+                          link.href = URL.createObjectURL(blob);
+                          link.download = f.name;
+                          link.click();
+                          setTimeout(
+                            () => URL.revokeObjectURL(link.href),
+                            60000,
+                          );
+                          await logAction("file.downloaded", f.cid);
+                        })
+                      }
+                    >
+                      Download
+                    </button>
+                  )}
+                  <button
+                    className="danger-text"
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        confirm(
+                          "Unpin " +
+                            f.name +
+                            " on " +
+                            node.name +
+                            "? Unreferenced data may be garbage collected.",
+                        )
+                      )
+                        void run(async () => {
+                          await request(
+                            "files/" +
+                              f.cid +
+                              "?" +
+                              (f.project
+                                ? "project=" + f.project
+                                : "external=1"),
+                            "pin",
+                            { method: "DELETE" },
+                          );
+                          await logAction("pin.removed", f.cid);
+                          await load();
+                        });
+                    }}
+                  >
+                    Unpin
+                  </button>
+                </div>
+              </article>
+            ))}
+            {matches.length > limit && (
+              <button onClick={() => setLimit(limit + 25)}>Show more</button>
+            )}
+          </section>
+        </div>
+      )}
+      {ready && !filesView && (
+        <>
+          <div className="work-columns">
+            <form
+              className="console-panel stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const data = new FormData(e.currentTarget);
+                void run(async () => {
+                  const result = await request("keys", "keys", {
+                    method: "POST",
+                    body: JSON.stringify({
+                      project,
+                      name: data.get("name"),
+                      days: Number(data.get("days")),
+                      scope: data.get("scope"),
+                    }),
+                  });
+                  setSecret(result.token);
+                  await load();
+                });
+              }}
+            >
+              <h3>Create an API key</h3>
+              {projectInput}
+              <small>
+                Use the same ID in Files. Keys with the same project share its
+                files, including private files.
+              </small>
+              <label>
+                Key name
+                <input
+                  name="name"
+                  placeholder="Production server"
+                  maxLength={60}
+                  required
+                />
+              </label>
+              <label>
+                Permissions
+                <select name="scope">
+                  <option value="read">Read only</option>
+                  <option value="upload">Read &amp; upload</option>
+                  <option value="manage">Read, upload, pin &amp; unpin</option>
+                </select>
+              </label>
+              <label>
+                Expires in
+                <select name="days" defaultValue="30">
+                  {[7, 30, 90, 365].map((d) => (
+                    <option key={d} value={d}>
+                      {d} days
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button className="ink-button" disabled={busy || !!secret}>
+                Create key <Icon name="arrow" />
+              </button>
+              {secret && (
+                <div className="claim-box" role="status">
+                  <strong>Save this key now</strong>
+                  <small>Shown once. Keep it on your server.</small>
+                  <code>{secret}</code>
+                  <div className="row-buttons">
+                    <button type="button" onClick={() => copy(secret)}>
+                      Copy key
+                    </button>
+                    <button type="button" onClick={() => setSecret("")}>
+                      Done
+                    </button>
+                  </div>
+                </div>
+              )}
+            </form>
+            <div className="stack">
+              <section className="console-panel stack">
+                <h3>API &amp; gateway</h3>
+                <small>Server API · bearer key required</small>
+                <div className="endpoint">
+                  <code>{base}/v2/files</code>
+                  <button onClick={() => copy(base + "/v2/files")}>
+                    Copy API
+                  </button>
+                </div>
+                <small>Public gateway · append a published file CID</small>
+                <div className="endpoint">
+                  <code>{gateway}</code>
+                  <button onClick={() => copy(gateway)}>Copy URL</button>
+                </div>
+                <details>
+                  <summary>Integration examples</summary>
+                  <p>
+                    Set ORBITCID_KEY on your server. Never place it in browser
+                    code.
+                  </p>
+                  {[
+                    "",
+                    " -T ./photo.jpg",
+                    " -T ./document.pdf",
+                    " -X DELETE",
+                  ].map((opt, i) => {
+                    const cmd =
+                      'curl --fail-with-body -H "Authorization: Bearer $ORBITCID_KEY"' +
+                      opt +
+                      ' "' +
+                      base +
+                      "/v2/files" +
+                      [
+                        "",
+                        "?name=photo.jpg",
+                        "?visibility=private&name=document.pdf",
+                        "/REPLACE_CID",
+                      ][i] +
+                      '"';
+                    return (
+                      <div key={i}>
+                        <small>
+                          {
+                            [
+                              "List",
+                              "Upload public",
+                              "Upload private",
+                              "Unpin",
+                            ][i]
+                          }
+                        </small>
+                        <div className="command">
+                          <code>{cmd}</code>
+                          <button onClick={() => copy(cmd)}>Copy</button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </details>
+              </section>
+              <section className="console-panel stack">
+                <h3>Project keys · {keys.length}</h3>
+                {!keys.length && (
+                  <p>
+                    No keys yet. Create a separate key for each integration.
+                  </p>
+                )}
+                {keys.map((k) => (
+                  <div key={k.id} className="file-row">
+                    <strong>{k.name}</strong>{" "}
+                    <span className="tag">{k.project}</span>
+                    <small>
+                      {k.scope} ·{" "}
+                      {k.expires <= Date.now() ? "Expired" : "Expires"}{" "}
+                      {new Date(k.expires).toLocaleDateString()}
+                    </small>
+                    <button
+                      disabled={busy}
+                      onClick={() => {
+                        if (confirm("Revoke " + k.name + " immediately?"))
+                          void run(async () => {
+                            await request("keys?id=" + k.id, "keys", {
+                              method: "DELETE",
+                            });
+                            setSecret("");
+                            await load();
+                          });
+                      }}
+                    >
+                      Revoke
+                    </button>
+                  </div>
+                ))}
+              </section>
+            </div>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
