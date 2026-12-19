@@ -1,6 +1,13 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import {
+  FormEvent,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useState,
+} from "react";
+import { SettingsPanel, type Preferences } from "./settings-panel";
 import { authClient } from "@/lib/auth-client";
 import { GoogleButton } from "./site-header";
 import { BrandMark } from "./brand-mark";
@@ -116,6 +123,7 @@ function Workspace({ user }: { user: { name: string } }) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [activeConnectionId, setActiveConnectionId] = useState("");
+  const [preferences, setPreferences] = useState<Preferences | null>(null);
   const [pins, setPins] = useState<Pin[]>([]);
   const [pinCid, setPinCid] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -127,11 +135,13 @@ function Workspace({ user }: { user: { name: string } }) {
   const [r2Prefix, setR2Prefix] = useState("orbitcid");
   const [r2RetentionDays, setR2RetentionDays] = useState(30);
 
-  const refresh = useCallback(async () => {
-    const [connectionData, activityData] = await Promise.all([
+  const refresh = useCallback(async (initial = false) => {
+    const [connectionData, activityData, settings] = await Promise.all([
       api<{ connections: Connection[] }>("/api/connections"),
       api<{ activity: Activity[] }>("/api/activity?view=actions"),
+      initial ? api<Preferences>("/api/settings").catch(() => null) : null,
     ]);
+    if (settings) setPreferences(settings);
     setConnections(
       connectionData.connections.filter((item) => item.state === "active"),
     );
@@ -142,12 +152,17 @@ function Workspace({ user }: { user: { name: string } }) {
         (item) => item.id === current && item.state === "active",
       )
         ? current
-        : connectionData.connections.find((item) => item.state === "active")
-            ?.id || "",
+        : connectionData.connections.find(
+            (item) =>
+              item.state === "active" && item.id === settings?.defaultNode,
+          )?.id ||
+          connectionData.connections.find((item) => item.state === "active")
+            ?.id ||
+          "",
     );
   }, []);
   useEffect(() => {
-    void refresh()
+    void refresh(true)
       .catch((error) => setNotice(error.message))
       .finally(() => setLoading(false));
   }, [refresh]);
@@ -260,9 +275,13 @@ function Workspace({ user }: { user: { name: string } }) {
         void probeConnection(connection).catch(() => undefined);
     };
     checkAll();
-    const timer = window.setInterval(checkAll, 60_000);
+    if (preferences?.interval === 0) return;
+    const timer = window.setInterval(
+      checkAll,
+      (preferences?.interval ?? 60) * 1000,
+    );
     return () => window.clearInterval(timer);
-  }, [connections, probeConnection]);
+  }, [connections, probeConnection, preferences?.interval]);
 
   async function createClaim(event: FormEvent) {
     event.preventDefault();
@@ -630,6 +649,41 @@ function Workspace({ user }: { user: { name: string } }) {
     if (name === "Backups" && activeConnection && !backupStatus)
       void loadBackupStatus();
     if (name === "Activity") void loadActivity(technical);
+    if (name === "Settings") window.scrollTo(0, 0);
+  }
+  const showSettings = useEffectEvent(() => {
+    if (busy) {
+      setNotice("Please wait for the current action to finish.");
+      return;
+    }
+    open("Settings");
+    requestAnimationFrame(() =>
+      document.getElementById("settings-title")?.focus(),
+    );
+  });
+  useEffect(() => {
+    const handler = () => showSettings();
+    window.addEventListener("orbitcid:settings", handler);
+    return () => window.removeEventListener("orbitcid:settings", handler);
+  }, []);
+  async function updateSettings(value?: Preferences) {
+    setBusy(true);
+    setNotice("");
+    try {
+      setPreferences(
+        await api<Preferences>(
+          "/api/settings",
+          value ? { method: "PUT", body: JSON.stringify(value) } : undefined,
+        ),
+      );
+      if (value) setNotice("Settings saved.");
+    } catch (error) {
+      setNotice(
+        error instanceof Error ? error.message : "Could not update settings.",
+      );
+    } finally {
+      setBusy(false);
+    }
   }
   return (
     <main className="console-main">
@@ -643,7 +697,8 @@ function Workspace({ user }: { user: { name: string } }) {
             Back to overview
           </button>
         ) : (
-          activeConnection && (
+          activeConnection &&
+          view !== "Settings" && (
             <label>
               Active node
               <select
@@ -666,18 +721,24 @@ function Workspace({ user }: { user: { name: string } }) {
       </div>
       {view !== "Connect" && (
         <nav className="views" aria-label="Workspace">
-          {["Overview", "Files", "Backups", "Activity"].map((name) => (
-            <button
-              key={name}
-              disabled={busy || loading}
-              aria-pressed={view === name}
-              onClick={() => open(name)}
-            >
-              {name}
-            </button>
-          ))}
+          {["Overview", "Files", "Backups", "Activity", "Settings"].map(
+            (name) => (
+              <button
+                key={name}
+                disabled={busy || loading}
+                aria-pressed={view === name}
+                onClick={() => open(name)}
+              >
+                {name}
+              </button>
+            ),
+          )}
           {claim && (
-            <button disabled={busy} onClick={() => open("Connect")}>
+            <button
+              className="resume-pair"
+              disabled={busy}
+              onClick={() => open("Connect")}
+            >
               Resume pairing
             </button>
           )}
@@ -712,6 +773,14 @@ function Workspace({ user }: { user: { name: string } }) {
             <Icon name="x" size={16} />
           </button>
         </div>
+      )}
+      {!loading && view === "Settings" && (
+        <SettingsPanel
+          nodes={connections}
+          preferences={preferences}
+          busy={busy}
+          update={updateSettings}
+        />
       )}
       {view === "Connect" && (
         <NodeSetup

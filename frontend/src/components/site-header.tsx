@@ -158,6 +158,16 @@ function AccountMenu({
             <strong>{user.name || "Account"}</strong>
             <span>{user.email}</span>
           </div>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setAccountMenu(false);
+              window.dispatchEvent(new Event("orbitcid:settings"));
+            }}
+          >
+            Settings
+          </button>
           <button type="button" role="menuitem" onClick={signOut}>
             Log out
           </button>

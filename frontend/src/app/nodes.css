@@ -218,9 +218,48 @@ summary::-webkit-details-marker {
 .setup-body .danger-text {
   margin-top: 14px;
 }
-.views button:nth-child(5) {
+.views .resume-pair {
   grid-column: 1/-1;
   color: var(--accent);
+}
+.views {
+  flex-wrap: wrap;
+}
+.setting-row {
+  display: grid;
+  grid-template-columns: 1fr minmax(220px, 35%);
+  align-items: center;
+  gap: 24px;
+  padding: 24px 0;
+  border-bottom: 1px solid var(--line);
+}
+.setting-row p {
+  margin-top: 5px;
+}
+.settings-panel .row-buttons {
+  margin-top: 22px;
+}
+@media (max-width: 700px) {
+  .console-main .views {
+    grid-template-columns: repeat(5, 1fr);
+  }
+  .setting-row {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+@media (max-width: 420px) {
+  .console-main .views {
+    grid-template-columns: repeat(6, 1fr);
+    row-gap: 4px;
+  }
+  .views button:not(.resume-pair) {
+    grid-column: span 2;
+  }
+  .console-main .views button:nth-child(4),
+  .console-main .views button:nth-child(5) {
+    grid-column: span 3;
+  }
 }
 @media (max-width: 760px) {
   .first-node,
