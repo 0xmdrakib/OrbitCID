@@ -58,6 +58,37 @@ export function GoogleButton() {
 export function SiteHeader() {
   const inConsole = usePathname() === "/console";
   const { data: session, isPending } = authClient.useSession();
+  return (
+    <header className="site-header">
+      <nav className="nav-pill" aria-label="Main navigation">
+        <Link className="wordmark" href="/">
+          <BrandMark size={35} />
+          <strong>OrbitCID</strong>
+        </Link>
+        {isPending ? (
+          <span className="session-skeleton" />
+        ) : inConsole ? (
+          session?.user ? (
+            <AccountMenu user={session.user} />
+          ) : (
+            <Link href="/">Home</Link>
+          )
+        ) : (
+          <Link className="ink-button" href="/console">
+            {session?.user ? "Console" : "Sign in"}{" "}
+            <Icon name="arrow" size={16} />
+          </Link>
+        )}
+      </nav>
+    </header>
+  );
+}
+
+function AccountMenu({
+  user,
+}: {
+  user: { name: string; email: string; image?: string | null };
+}) {
   const [accountMenu, setAccountMenu] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const accountButtonRef = useRef<HTMLButtonElement>(null);
@@ -94,84 +125,44 @@ export function SiteHeader() {
     });
   };
   return (
-    <header className="site-header">
-      <nav className="nav-pill" aria-label="Main navigation">
-        <Link className="wordmark" href="/">
-          <span className="mark">
-            <BrandMark size={35} />
-          </span>
-          <span>
-            <strong>OrbitCID</strong>
-          </span>
-        </Link>
-        <div className="account-actions">
-          {!isPending && session?.user ? (
-            <>
-              <Link className="console-link" href="/console">
-                Console
-              </Link>
-              <div
-                ref={accountMenuRef}
-                className="account-menu-wrap"
-                onBlur={(event) => {
-                  if (
-                    !event.currentTarget.contains(
-                      event.relatedTarget as Node | null,
-                    )
-                  )
-                    setAccountMenu(false);
-                }}
-              >
-                <button
-                  ref={accountButtonRef}
-                  className="account-chip"
-                  aria-label="Account options"
-                  type="button"
-                  aria-haspopup="menu"
-                  aria-expanded={accountMenu}
-                  aria-controls="account-menu"
-                  onClick={() => setAccountMenu((value) => !value)}
-                >
-                  <Avatar image={session.user.image} name={session.user.name} />
-                  <Icon name="chevron" size={15} />
-                </button>
-                {accountMenu && (
-                  <div
-                    ref={accountPanelRef}
-                    className="account-popover"
-                    id="account-menu"
-                    role="menu"
-                  >
-                    <div className="account-popover-identity">
-                      <small>Signed in with Google</small>
-                      <strong>{session.user.name || "Account"}</strong>
-                      <span>{session.user.email}</span>
-                    </div>
-                    <Link
-                      href="/console"
-                      role="menuitem"
-                      onClick={() => setAccountMenu(false)}
-                    >
-                      Open console
-                    </Link>
-                    <button type="button" role="menuitem" onClick={signOut}>
-                      Log out
-                    </button>
-                  </div>
-                )}
-              </div>
-            </>
-          ) : isPending ? (
-            <span className="session-skeleton" />
-          ) : inConsole ? (
-            <Link href="/">Home</Link>
-          ) : (
-            <Link className="ink-button" href="/console">
-              Sign in <Icon name="arrow" size={16} />
-            </Link>
-          )}
+    <div
+      ref={accountMenuRef}
+      className="account-menu-wrap"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+          setAccountMenu(false);
+      }}
+    >
+      <button
+        ref={accountButtonRef}
+        className="account-chip"
+        aria-label="Account options"
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={accountMenu}
+        aria-controls="account-menu"
+        onClick={() => setAccountMenu((value) => !value)}
+      >
+        <Avatar image={user.image} name={user.name} />
+        <Icon name="chevron" size={15} />
+      </button>
+      {accountMenu && (
+        <div
+          ref={accountPanelRef}
+          className="account-popover"
+          id="account-menu"
+          role="menu"
+        >
+          <div className="account-popover-identity">
+            <small>Signed in with Google</small>
+            <strong>{user.name || "Account"}</strong>
+            <span>{user.email}</span>
+          </div>
+          <button type="button" role="menuitem" onClick={signOut}>
+            Log out
+          </button>
         </div>
-      </nav>
-    </header>
+      )}
+    </div>
   );
 }

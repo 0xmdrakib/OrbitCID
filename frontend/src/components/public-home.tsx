@@ -1,5 +1,28 @@
-import Link from "next/link";
 import { Icon } from "./icons";
+import "./home.css";
+
+const questions = [
+  [
+    "Where do my files go?",
+    "Uploads go from your browser to the Kubo node you select. OrbitCID stores account details, node connections and activity records, including content IDs, but not the uploaded files.",
+  ],
+  [
+    "Does signing in make my files private?",
+    "No. Sign-in protects your console. Other IPFS peers may retrieve content from your public node if they know its content ID. Encrypt confidential files before uploading them.",
+  ],
+  [
+    "Can I use my own computer?",
+    "Yes. Run Docker on a computer or VPS with persistent storage and an HTTPS address for the OrbitCID agent. Keep the Kubo administration API private.",
+  ],
+  [
+    "What happens if my node goes offline?",
+    "Your node stops serving files until it reconnects. Other peers may still serve their copies. For recovery, you can save encrypted snapshots in your own Cloudflare R2 bucket.",
+  ],
+  [
+    "Can I remove a file from IPFS?",
+    "Unpinning releases your node’s copy for garbage collection. It cannot erase copies already stored by other peers.",
+  ],
+] as const;
 
 const steps = [
   [
@@ -35,10 +58,10 @@ export function PublicHome() {
             workspace. You choose where it all runs.
           </p>
           <div className="actions">
-            <Link href="/console" className="ink-button">
-              Open console <Icon name="arrow" />
-            </Link>
-            <a href="#setup">How it works</a>
+            <a href="#setup" className="ink-button">
+              How it works <Icon name="arrow" />
+            </a>
+            <a href="https://github.com/0xmdrakib/OrbitCID">View source</a>
           </div>
         </div>
         <svg className="art" aria-hidden="true" viewBox="0 0 540 480">
@@ -117,6 +140,87 @@ export function PublicHome() {
               <h3>{title}</h3>
               <p>{copy}</p>
             </article>
+          ))}
+        </div>
+      </section>
+      <section className="tour" aria-labelledby="tour-title">
+        <div>
+          <p className="eyebrow">Inside the console</p>
+          <h2 id="tour-title">
+            From a file to <em>a CID.</em>
+          </h2>
+          <p>
+            Upload an image and Kubo gives it a content identifier, or CID. Use
+            it in your app to point to that exact version of the file.
+          </p>
+          <figure>
+            <figcaption>Example · Image upload</figcaption>
+            <ol>
+              <li>
+                <Icon name="database" />
+                <span>cover.png</span>
+                <small>Browser</small>
+              </li>
+              <li>
+                <Icon name="server" />
+                <span>Studio node</span>
+                <small>Kubo</small>
+              </li>
+              <li>
+                <Icon name="link" />
+                <span>ipfs://bafy…7xq</span>
+                <small>Pinned</small>
+              </li>
+            </ol>
+          </figure>
+        </div>
+        <div className="capabilities">
+          <article>
+            <Icon name="orbit" />
+            <div>
+              <h3>Check your nodes</h3>
+              <p>
+                Switch between servers, see how many peers are connected and
+                check when Kubo last responded.
+              </p>
+            </div>
+          </article>
+          <article>
+            <Icon name="link" />
+            <div>
+              <h3>Keep a version available</h3>
+              <p>
+                Pin a CID so your node keeps the file. Search your pins, copy an
+                address or unpin an older version.
+              </p>
+            </div>
+          </article>
+          <article>
+            <Icon name="shield" />
+            <div>
+              <h3>Plan for recovery</h3>
+              <p>
+                Choose a backup bucket and retention period. Start an encrypted
+                backup from the console and check when it finished.
+              </p>
+            </div>
+          </article>
+        </div>
+      </section>
+      <section className="questions" aria-labelledby="questions-title">
+        <div>
+          <p className="eyebrow">Before you connect</p>
+          <h2 id="questions-title">Common questions</h2>
+        </div>
+        <div>
+          {questions.map(([title, answer]) => (
+            <details key={title}>
+              <summary>
+                {title}
+                <Icon name="chevron" />
+              </summary>
+              <p>{answer}</p>
+            </details>
           ))}
         </div>
       </section>
