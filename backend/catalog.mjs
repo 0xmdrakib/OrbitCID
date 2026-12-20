@@ -32,7 +32,28 @@ export class Catalog {
       CREATE TABLE IF NOT EXISTS files (
         connection TEXT, project TEXT, cid TEXT, name TEXT, visibility TEXT,
         bytes INTEGER, created INTEGER, PRIMARY KEY(connection,project,cid)
-      );`);
+      );
+      CREATE INDEX IF NOT EXISTS files_by_cid ON files(cid,connection);
+      CREATE INDEX IF NOT EXISTS files_by_date ON files(connection,created DESC);`);
+  }
+  summary() {
+    const projects = this.db
+      .prepare(
+        `
+      SELECT project, COUNT(*) AS files, SUM(visibility='private') AS private
+      FROM files WHERE connection=? AND project!='kubo' GROUP BY project
+    `,
+      )
+      .all(this.connection);
+    const keys = this.db
+      .prepare("SELECT project,expires FROM tokens WHERE connection=?")
+      .all(this.connection);
+    const { count } = this.db
+      .prepare(
+        "SELECT COUNT(DISTINCT cid) AS count FROM files WHERE connection=? AND project!='kubo'",
+      )
+      .get(this.connection);
+    return { projects, keys, count };
   }
   keys() {
     return this.db

@@ -1,7 +1,9 @@
+import { NodePulse } from "./node-pulse";
 import { Icon } from "./icons";
 import type { Connection, NodeHealth } from "./console-app";
 
 export function NodeOverview({
+  locate,
   connections,
   active,
   health,
@@ -12,6 +14,7 @@ export function NodeOverview({
   revoke,
   copy,
 }: {
+  locate: (project: string, view: string) => void;
   connections: Connection[];
   active?: Connection;
   health: Record<string, NodeHealth>;
@@ -55,97 +58,17 @@ export function NodeOverview({
       </section>
     );
   const status = health[active.id];
-  const online = status?.state === "online";
-  const down = status?.state === "offline";
   return (
     <>
-      <section className="first-node">
-        <div className="status-panel">
-          <div className="panel-head">
-            <span className={"health-pill " + status?.state}>
-              <i />
-              {online ? "Kubo online" : down ? "Unreachable" : "Checking Kubo…"}
-            </span>
-            <button
-              disabled={busy || status?.state === "checking"}
-              onClick={() => check(active)}
-            >
-              Check now
-            </button>
-          </div>
-          <h2>{active.name}</h2>
-          <code>{active.endpoint}</code>
-          <dl>
-            <div>
-              <dt>IPFS peers</dt>
-              <dd>{online ? status.peers : "—"}</dd>
-            </div>
-            <div>
-              <dt>Last checked</dt>
-              <dd>
-                {status?.checkedAt
-                  ? new Date(status.checkedAt).toLocaleTimeString()
-                  : "—"}
-              </dd>
-            </div>
-          </dl>
-          {online &&
-            status.repoBytes != null &&
-            Number(status.repoLimit) > 0 && (
-              <div className="usage">
-                <span>Repository storage</span>
-                <span>
-                  {(status.repoBytes / 1048576).toLocaleString(undefined, {
-                    maximumFractionDigits: 1,
-                  })}{" "}
-                  MiB /{" "}
-                  {(status.repoLimit! / 1073741824).toLocaleString(undefined, {
-                    maximumFractionDigits: 1,
-                  })}{" "}
-                  GiB
-                </span>
-                <progress
-                  aria-label="Repository storage"
-                  value={status.repoBytes}
-                  max={status.repoLimit}
-                />
-              </div>
-            )}
-          {down && (
-            <details>
-              <summary>Troubleshoot connection</summary>
-              <p>
-                Check the HTTPS address and confirm your agent and Kubo are
-                running. After pairing, run this in infra/node:
-              </p>
-              <pre>
-                docker compose --env-file ../../backend/.env restart agent
-              </pre>
-            </details>
-          )}
-        </div>
-        <div className="console-panel shortcuts">
-          <p className="eyebrow">Quick actions</p>
-          <button disabled={busy} onClick={() => open("Files")}>
-            <Icon name="database" />
-            Upload &amp; manage pins
-            <Icon name="arrow" />
-          </button>
-          <button disabled={busy} onClick={() => open("API keys")}>
-            <Icon name="link" /> API keys &amp; gateway <Icon name="arrow" />
-          </button>
-          <button disabled={busy} onClick={() => open("Backups")}>
-            <Icon name="shield" />
-            Manage backups
-            <Icon name="arrow" />
-          </button>
-          <button disabled={busy} onClick={() => open("Activity")}>
-            <Icon name="orbit" />
-            View activity
-            <Icon name="arrow" />
-          </button>
-        </div>
-      </section>
+      <NodePulse
+        key={active.id}
+        node={active}
+        status={status}
+        check={() => check(active)}
+        busy={busy}
+        open={open}
+        locate={locate}
+      />
       <section className="console-panel fleet">
         <div className="panel-head">
           <h2>Nodes ({connections.length})</h2>
@@ -173,7 +96,7 @@ export function NodeOverview({
                     ? "Online"
                     : state?.state === "offline"
                       ? "Unreachable"
-                      : "Checking"}
+                      : "Not checked"}
                 </span>
                 <Icon name="chevron" />
               </summary>

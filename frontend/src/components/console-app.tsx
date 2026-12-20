@@ -14,6 +14,7 @@ import { BrandMark } from "./brand-mark";
 import { Icon } from "./icons";
 
 import { NodeSetup, type Claim } from "./node-pair";
+import { ConsoleDialog } from "./console-dialog";
 import { ProviderPanel } from "./provider-panel";
 import { NodeOverview } from "./node-overview";
 
@@ -49,6 +50,7 @@ interface BackupStatus {
   accepted?: boolean;
 }
 export interface NodeHealth {
+  summary?: import("./node-pulse").Summary | null;
   state: "checking" | "online" | "offline";
   repoBytes?: number;
   repoLimit?: number;
@@ -98,6 +100,9 @@ export function ConsoleApp() {
 }
 
 function Workspace({ user }: { user: { name: string } }) {
+  const [selected, setSelected] = useState<Record<string, string>>({});
+  const [newProject, setNewProject] = useState(false);
+  const [launch, setLaunch] = useState(false);
   const [view, setView] = useState("Overview");
   const [loading, setLoading] = useState(true);
   async function copy(value: string) {
@@ -129,16 +134,16 @@ function Workspace({ user }: { user: { name: string } }) {
   const [r2RetentionDays, setR2RetentionDays] = useState(30);
 
   const refresh = useCallback(async (initial = false) => {
-    const [connectionData, activityData, settings] = await Promise.all([
-      api<{ connections: Connection[] }>("/api/connections"),
-      api<{ activity: Activity[] }>("/api/activity?view=actions"),
-      initial ? api<Preferences>("/api/settings").catch(() => null) : null,
-    ]);
+    const connectionData = await api<{
+      connections: Connection[];
+      settings: Preferences;
+    }>("/api/connections");
+    const settings = initial ? connectionData.settings : null;
     if (settings) setPreferences(settings);
     setConnections(
       connectionData.connections.filter((item) => item.state === "active"),
     );
-    setActivity(activityData.activity);
+
     setTechnical(false);
     setActiveConnectionId((current) =>
       connectionData.connections.some(
@@ -208,65 +213,97 @@ function Workspace({ user }: { user: { name: string } }) {
     }
   }
 
-  const probeConnection = useCallback(async (connection: Connection) => {
-    setNodeHealth((current) => ({
-      ...current,
-      [connection.id]: { ...current[connection.id], state: "checking" },
-    }));
-    try {
-      const grant = await api<{ token: string; endpoint: string }>(
-        "/api/backend/grant",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            connectionId: connection.id,
-            scopes: ["read"],
-          }),
-        },
-      );
-      const response = await fetch(`${grant.endpoint}/v1/tenant/health`, {
-        headers: { Authorization: `Bearer ${grant.token}` },
-        signal: AbortSignal.timeout(12_000),
-      });
-      if (!response.ok) throw new Error(`Backend returned ${response.status}`);
-      const result = (await response.json()) as NodeHealth;
-      const health: NodeHealth = {
-        state: "online",
-        repoBytes: result.repoBytes,
-        repoLimit: result.repoLimit,
-        peers: result.peers ?? 0,
-        peerId: result.peerId,
-        checkedAt: new Date().toISOString(),
-      };
-      setNodeHealth((current) => ({ ...current, [connection.id]: health }));
-      return health;
-    } catch (error) {
-      const health: NodeHealth = {
-        state: "offline",
-        checkedAt: new Date().toISOString(),
-      };
-      setNodeHealth((current) => ({ ...current, [connection.id]: health }));
-      throw error;
-    }
-  }, []);
+  const probeConnection = useCallback(
+    async (connection: Connection, overview = false) => {
+      setNodeHealth((current) => ({
+        ...current,
+        [connection.id]: { ...current[connection.id], state: "checking" },
+      }));
+      try {
+        const grant = await api<{ token: string; endpoint: string }>(
+          "/api/backend/grant",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              connectionId: connection.id,
+              scopes: overview ? ["read", "overview"] : ["read"],
+            }),
+          },
+        );
+        if (connection.endpoint !== grant.endpoint)
+          throw Error("Node changed. Reload your workspace.");
+        const summary = overview
+          ? fetch(grant.endpoint + "/v2/summary", {
+              redirect: "error",
+              credentials: "omit",
+              cache: "no-store",
+              headers: { Authorization: "Bearer " + grant.token },
+              signal: AbortSignal.timeout(10000),
+            })
+              .then((res) => (res.ok ? res.json() : null))
+              .catch(() => null)
+          : undefined;
+        const response = await fetch(`${grant.endpoint}/v1/tenant/health`, {
+          redirect: "error",
+          credentials: "omit",
+          headers: { Authorization: `Bearer ${grant.token}` },
+          signal: AbortSignal.timeout(12_000),
+        });
+        if (!response.ok)
+          throw new Error(`Backend returned ${response.status}`);
+        const result = (await response.json()) as NodeHealth;
+        const health: NodeHealth = {
+          state: "online",
+          repoBytes: result.repoBytes,
+          repoLimit: result.repoLimit,
+          peers: result.peers ?? 0,
+          peerId: result.peerId,
+          checkedAt: new Date().toISOString(),
+        };
+        setNodeHealth((current) => ({ ...current, [connection.id]: health }));
+        if (summary)
+          void summary.then((result) =>
+            setNodeHealth((current) =>
+              current[connection.id] === health
+                ? {
+                    ...current,
+                    [connection.id]: { ...health, summary: result },
+                  }
+                : current,
+            ),
+          );
+        return health;
+      } catch (error) {
+        const health: NodeHealth = {
+          state: "offline",
+          checkedAt: new Date().toISOString(),
+        };
+        setNodeHealth((current) => ({ ...current, [connection.id]: health }));
+        throw error;
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     const active = connections.filter(
       (connection) => connection.state === "active",
     );
     if (!active.length) return;
-    const checkAll = () => {
-      for (const connection of active)
-        void probeConnection(connection).catch(() => undefined);
+    const checkActive = () => {
+      const node = active.find((c) => c.id === activeConnectionId);
+      if (node) void probeConnection(node, true).catch(() => undefined);
     };
-    checkAll();
+    checkActive();
     if (preferences?.interval === 0) return;
     const timer = window.setInterval(
-      checkAll,
+      () => {
+        if (!document.hidden) checkActive();
+      },
       (preferences?.interval ?? 60) * 1000,
     );
     return () => window.clearInterval(timer);
-  }, [connections, probeConnection, preferences?.interval]);
+  }, [connections, activeConnectionId, probeConnection, preferences?.interval]);
 
   async function createClaim(event: FormEvent) {
     event.preventDefault();
@@ -294,7 +331,7 @@ function Workspace({ user }: { user: { name: string } }) {
     setBusy(true);
     setNotice("");
     try {
-      const result = await probeConnection(connection);
+      const result = await probeConnection(connection, true);
       setNotice(
         `${connection.name} is online · ${result.peers ?? 0} IPFS peers`,
       );
@@ -519,7 +556,22 @@ function Workspace({ user }: { user: { name: string } }) {
       setBusy(false);
     }
   }
+  const project = selected[activeConnectionId] || "";
+  function setProject(id: string) {
+    setSelected((current) => ({ ...current, [activeConnectionId]: id }));
+  }
+  function locate(id: string, destination: string, create = false) {
+    setProject(id);
+    open(destination);
+    setLaunch(create);
+  }
   function open(name: string) {
+    if (name === "New project") {
+      setNewProject(true);
+      return;
+    }
+    setLaunch(false);
+    window.scrollTo(0, 0);
     if (view !== name) {
       setEditing(false);
       setR2SecretAccessKey("");
@@ -528,8 +580,10 @@ function Workspace({ user }: { user: { name: string } }) {
     }
     setView(name);
     setNotice("");
+    if (name === "Overview" && activeConnection)
+      void probeConnection(activeConnection, true).catch(() => undefined);
     if (name === "Activity") void loadActivity(technical);
-    if (name === "Settings") window.scrollTo(0, 0);
+    if (name === "Settings" && !preferences) void updateSettings();
   }
   const readStatus = useEffectEvent(async (signal: AbortSignal) => {
     try {
@@ -608,6 +662,51 @@ function Workspace({ user }: { user: { name: string } }) {
   }
   return (
     <main className="console-main">
+      {newProject && activeConnection && (
+        <ConsoleDialog
+          title="Start a project"
+          close={() => setNewProject(false)}
+        >
+          <form
+            className="stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const data = new FormData(event.currentTarget);
+              setNewProject(false);
+              locate(String(data.get("id")), String(data.get("view")), true);
+            }}
+          >
+            <p>
+              On {activeConnection.name}, projects are created with the first
+              file or key. Reusing a project ID shares access with its existing
+              keys.
+            </p>
+            <label>
+              Project ID
+              <input
+                autoFocus
+                required
+                pattern="(?!kubo$)[a-z0-9][a-z0-9_\-]{0,47}"
+                name="id"
+                maxLength={48}
+                placeholder="studio-assets"
+                title="Use lowercase letters, numbers, underscores or hyphens. kubo is reserved."
+              />
+            </label>
+            <label>
+              First step
+              <select name="view">
+                <option value="Files">Upload a file</option>
+                <option value="API keys">Create an API key</option>
+              </select>
+            </label>
+            <button className="ink-button">
+              Continue <Icon name="arrow" />
+            </button>
+          </form>
+        </ConsoleDialog>
+      )}
+
       <div className="workspace-title">
         <div>
           <p className="eyebrow">{user.name || "My workspace"}</p>
@@ -649,13 +748,28 @@ function Workspace({ user }: { user: { name: string } }) {
             "Backups",
             "Activity",
             "Settings",
-          ].map((name) => (
+          ].map((name, i) => (
             <button
               key={name}
               disabled={busy || loading}
               aria-pressed={view === name}
               onClick={() => open(name)}
             >
+              <Icon
+                size={18}
+                name={
+                  (
+                    [
+                      "grid",
+                      "file",
+                      "key",
+                      "shield",
+                      "activity",
+                      "settings",
+                    ] as const
+                  )[i]
+                }
+              />
               {name}
             </button>
           ))}
@@ -704,6 +818,8 @@ function Workspace({ user }: { user: { name: string } }) {
       )}
       {!loading && view === "Settings" && (
         <SettingsPanel
+          user={user}
+          open={open}
           nodes={connections}
           preferences={preferences}
           busy={busy}
@@ -744,6 +860,7 @@ function Workspace({ user }: { user: { name: string } }) {
             </div>
           )}
           <NodeOverview
+            locate={locate}
             connections={connections}
             active={activeConnection}
             health={nodeHealth}
@@ -760,6 +877,10 @@ function Workspace({ user }: { user: { name: string } }) {
         <ProviderPanel
           key={activeConnection.id + view}
           node={activeConnection}
+          project={project}
+          setProject={setProject}
+          launch={launch}
+          open={open}
           view={view}
           grant={grant}
           copy={copy}

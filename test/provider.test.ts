@@ -102,6 +102,14 @@ it("enforces key scopes, project isolation, public delivery and encrypted Kubo s
     const listing = await (await request("/v2/keys", grant("keys"))).json();
     expect(JSON.stringify(listing)).not.toContain(a);
     expect(listing.keys).toHaveLength(3);
+    expect((await request("/v2/summary", a)).status).toBe(401);
+    expect((await request("/v2/summary", grant("read"))).status).toBe(401);
+    const summary = await (
+      await request("/v2/summary", grant("overview"))
+    ).json();
+    expect(summary.keys).toHaveLength(3);
+    expect(Object.keys(summary.keys[0]).sort()).toEqual(["expires", "project"]);
+    expect(summary.count).toBe(0);
     if (kubo) {
       const upload = async (token: string, visibility = "public") => {
         const r = await request(

@@ -185,6 +185,12 @@ const server = http.createServer(async (request, response) => {
       response.end();
       return;
     }
+    if (request.url === "/v2/summary" && request.method === "GET") {
+      if (!tenantAuthorized(request, "overview")) return json(response,401,{error:"unauthorized"},request);
+      const backup = await backupManager.status().catch(()=>null);
+      const snapshot = backup && {configured: backup.configured, enabled:backup.enabled, state:backup.state, lastCompletedAt:backup.lastCompletedAt};
+      return json(response,200,{...catalog.summary(),snapshot},request);
+    }
     if (request.url?.startsWith("/v2/") || request.url?.startsWith("/ipfs/")) return await handleProvider(request,response);
     if (request.url === "/healthz" && request.method === "GET") {
       await kuboPost("/api/v0/id");

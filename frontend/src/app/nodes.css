@@ -521,3 +521,544 @@ summary::-webkit-details-marker {
   height: 9px;
   accent-color: var(--orange);
 }
+.console-main {
+  max-width: 1120px;
+  margin-block: 30px 70px;
+}
+.console-main .workspace-title h1 {
+  font-size: clamp(34px, 4vw, 46px);
+  letter-spacing: -0.055em;
+}
+.console-main .views {
+  margin-block: 22px;
+  gap: 6px;
+}
+.console-main .views button {
+  font-weight: 550;
+}
+.console-main .views button[aria-pressed="true"] svg {
+  color: #ff925d;
+}
+.pulse-head,
+.pulse-inner,
+.pulse-stats,
+.library-tools,
+.dialog-head,
+.project-id,
+.project-row,
+.pulse-cards button > span,
+.pref-head,
+.setting-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.node-pulse {
+  background:
+    radial-gradient(ellipse at 90% -15%, #97502b70, transparent 48%),
+    radial-gradient(ellipse at 65% 150%, #492e2099, transparent 50%), #1d1c1a;
+  color: white;
+  border-radius: 24px;
+  padding: 20px clamp(20px, 3vw, 36px) 28px;
+  position: relative;
+  isolation: isolate;
+}
+.node-pulse:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(#ffdbb955 0.75px, transparent 1px) 0 0 / 12px 12px;
+  mask-image: linear-gradient(95deg, transparent 20%, #000 80%);
+  opacity: 0.55;
+}
+.pulse-head button {
+  color: white;
+  border: 1px solid #ffffff45;
+  background: #ffffff08;
+}
+.pulse-head button:hover {
+  background: #ffffff21;
+}
+.pulse-inner {
+  margin-top: 8px;
+}
+.pulse-inner h2 {
+  font-size: clamp(26px, 3.4vw, 38px);
+}
+.pulse-inner code {
+  color: #d1ccc6;
+  margin-top: 6px;
+}
+.pulse-stats {
+  justify-content: start;
+  flex-wrap: wrap;
+  gap: 14px 34px;
+  margin-top: 22px;
+}
+.pulse-stats span {
+  font-size: 12px;
+  color: #cec9c1;
+}
+.pulse-stats strong {
+  display: block;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  color: white;
+  font-weight: 500;
+  margin-top: 2px;
+}
+.orbit-meter {
+  display: grid;
+  place-items: center;
+  flex: none;
+  margin-right: 3%;
+}
+.orbit-meter > * {
+  grid-area: 1/1;
+  text-align: center;
+}
+.orbit-meter strong {
+  display: block;
+  font-size: 27px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+.orbit-meter span {
+  color: #d8cdc3;
+  font-size: 12px;
+}
+.pulse-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin: 18px 0;
+}
+.pulse-cards button {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-content: stretch;
+  justify-items: start;
+  text-align: left;
+  gap: 4px;
+  padding: 22px 24px;
+  border-radius: 20px;
+}
+.pulse-cards button:hover {
+  background: #fffaf5;
+  border-color: #c99880;
+}
+.pulse-cards button > span {
+  width: 100%;
+  justify-content: start;
+  gap: 9px;
+  color: #57524b;
+}
+.pulse-cards button > span svg:first-child,
+.project-id svg,
+.pref-head svg,
+.file-library article > svg {
+  color: var(--accent);
+}
+.pulse-cards button > span svg:last-child {
+  margin-left: auto;
+}
+.pulse-cards button strong {
+  font-size: 31px;
+  letter-spacing: -0.05em;
+  font-weight: 600;
+}
+.pulse-cards button small {
+  font-size: 13px;
+  font-weight: 400;
+}
+.projects input {
+  max-width: 220px;
+  margin-left: auto;
+}
+.project-row {
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+  flex-wrap: wrap;
+}
+.project-id {
+  justify-content: start;
+  flex: 1;
+}
+.project-id small {
+  display: block;
+}
+.project-row > span {
+  font-size: 14px;
+  color: var(--sub);
+  margin-right: 5%;
+}
+.project-row:last-child {
+  padding-bottom: 0;
+}
+.console-main .library-tools {
+  margin: 22px 0;
+  flex-wrap: wrap;
+}
+.library-tools label {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 14px;
+  color: var(--sub);
+}
+.library-tools select {
+  color: var(--ink);
+  background: white;
+  width: clamp(200px, 26vw, 330px);
+}
+.console-dialog {
+  width: min(92vw, 495px);
+  border: 0;
+  padding: clamp(20px, 4vw, 32px);
+  max-height: 90dvh;
+  overscroll-behavior: contain;
+  border-radius: 24px;
+  color: var(--ink);
+  box-shadow: 0 32px 110px #23160838;
+}
+.console-dialog::backdrop {
+  background: #211d185e;
+  backdrop-filter: blur(5px);
+}
+body:has(.console-dialog[open]) {
+  overflow-y: hidden;
+}
+.dialog-head {
+  margin-bottom: 20px;
+}
+.dialog-head button {
+  padding: 10px;
+  width: 44px;
+  flex: none;
+}
+.dialog-head h2 {
+  font-size: 26px;
+}
+.console-dialog .console-panel {
+  padding: 0;
+  border: 0;
+}
+.console-dialog label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.console-dialog .ink-button {
+  margin-top: 6px;
+}
+.danger-action {
+  background: #a92e21;
+  color: white;
+}
+.danger-action:hover {
+  background: #8a1d13;
+}
+.file-library article {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: 14px;
+}
+.file-library article > svg,
+.project-id svg,
+.pref-head > svg {
+  box-sizing: content-box;
+  background: #faf2eb;
+  border-radius: 12px;
+  padding: 12px;
+}
+.file-library article small {
+  margin: 3px 0;
+}
+.file-library article code {
+  margin: 4px 0;
+  font-size: 12px;
+}
+.file-library article .row-buttons {
+  justify-content: end;
+}
+.file-library .row-buttons a {
+  padding: 6px 10px;
+}
+.developer-columns,
+.preferences {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.developer-columns > section:first-child {
+  grid-column: 2;
+  grid-row: 1;
+}
+.developer-columns > section:last-child {
+  grid-column: 1;
+  grid-row: 1;
+}
+.developer-columns .file-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px;
+}
+.developer-columns .file-row small {
+  margin: 0;
+}
+.developer-columns .tag {
+  justify-self: end;
+}
+.developer-columns .command {
+  align-items: start;
+  flex-direction: column;
+}
+
+.pref-row {
+  display: grid;
+  gap: 14px;
+  margin: 22px 0;
+  padding: 20px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+fieldset.pref-row {
+  display: block;
+  padding: 10px 0 0;
+  border: 0;
+}
+.pref-row legend {
+  padding: 0;
+}
+.pref-row p {
+  margin: 0;
+}
+.pref-head {
+  justify-content: start;
+  font-weight: 600;
+}
+.pref-head img {
+  border-radius: 50%;
+}
+.console-panel .pref-head label {
+  font-size: 16px;
+}
+.intervals {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: #f3f2ef;
+  padding: 5px;
+  border-radius: 15px;
+  gap: 4px;
+  margin-top: 16px;
+}
+.intervals label {
+  position: relative;
+  cursor: pointer;
+}
+.intervals input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  height: 100%;
+  cursor: pointer;
+}
+.intervals span {
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  font-size: 14px;
+  text-align: center;
+}
+.intervals input:checked + span {
+  background: white;
+  box-shadow: 0 1px 6px #0001;
+  color: var(--accent);
+}
+.intervals input:focus-visible + span {
+  outline: 2px solid var(--accent);
+}
+.setting-actions {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.identity-block {
+  background: #23211f;
+  color: white;
+}
+.identity-block :is(p, small) {
+  color: #e3dcd6;
+}
+.identity-block a {
+  color: #ffb794;
+  margin-right: 14px;
+}
+.preferences .shortcuts h3 {
+  margin-bottom: 16px;
+}
+@media (max-width: 980px) {
+  .file-library article {
+    grid-template-columns: auto 1fr;
+  }
+  .file-library article .row-buttons {
+    grid-column: 1/-1;
+    justify-content: start;
+  }
+  .preferences,
+  .developer-columns {
+    grid-template-columns: 1fr;
+  }
+  .developer-columns > section:first-child {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .pulse-cards button {
+    padding: 18px;
+  }
+}
+@media (max-width: 760px) {
+  .project-row > span {
+    margin: 0;
+  }
+  .project-row .row-buttons {
+    width: 100%;
+  }
+  .project-row button {
+    flex: 1;
+  }
+  .library-tools label,
+  .library-tools .row-buttons {
+    width: 100%;
+  }
+  .library-tools select {
+    width: 100%;
+  }
+  .console-main .views button {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .pulse-cards {
+    gap: 8px;
+  }
+  .pulse-cards button {
+    padding: 14px;
+    gap: 2px;
+  }
+  .pulse-cards button > span {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .pulse-cards button > span svg:last-child {
+    display: none;
+  }
+  .pulse-cards button strong {
+    font-size: 24px;
+  }
+  .orbit-meter {
+    margin: 0;
+  }
+}
+@media (max-width: 600px) {
+  .pulse-inner {
+    display: grid;
+    grid-template-columns: 1fr 85px;
+    gap: 12px;
+  }
+  .pulse-inner > div:first-child {
+    display: contents;
+  }
+  .pulse-inner h2,
+  .pulse-inner code {
+    grid-column: 1/-1;
+  }
+  .pulse-inner code {
+    margin-top: 0;
+  }
+  .pulse-inner .pulse-stats {
+    display: grid;
+    gap: 8px;
+    margin-top: 2px;
+  }
+  .pulse-inner .pulse-stats strong {
+    font-size: 14px;
+  }
+  .pulse-inner .orbit-meter {
+    margin: 0;
+    align-self: center;
+  }
+  .pulse-inner h2 {
+    margin-top: 14px;
+  }
+  .orbit-meter {
+    grid-template-columns: 85px auto;
+    justify-content: start;
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .orbit-meter svg {
+    width: 85px;
+    height: 85px;
+  }
+  .orbit-meter strong {
+    font-size: 18px;
+  }
+  .orbit-meter span {
+    font-size: 10px;
+  }
+  .pulse-stats {
+    gap: 14px 20px;
+  }
+  .pulse-stats strong {
+    font-size: 14px;
+  }
+  .pulse-cards {
+    grid-template-columns: 1fr;
+  }
+  .pulse-cards button {
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    border-radius: 16px;
+    padding: 12px 16px;
+  }
+  .pulse-cards button strong {
+    grid-column: 2;
+    grid-row: 1/3;
+    font-size: 21px;
+  }
+  .pulse-cards button small {
+    padding-left: 25px;
+  }
+  .console-main .panel-head {
+    align-items: start;
+  }
+  .project-id {
+    flex-basis: 100%;
+  }
+  .project-row > span {
+    font-size: 13px;
+  }
+  .intervals span {
+    font-size: 12px;
+  }
+  .file-library article > svg {
+    padding: 8px;
+  }
+  .console-main .views {
+    margin-block: 16px;
+  }
+  .console-main .views button {
+    font-size: 12px;
+  }
+}
