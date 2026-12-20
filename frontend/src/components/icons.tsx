@@ -18,7 +18,8 @@ export function Icon({
     | "link"
     | "lock"
     | "menu"
-    | "orbit"
+    | "globe"
+    | "download"
     | "server"
     | "shield"
     | "x";
@@ -89,11 +90,12 @@ export function Icon({
         <path d="M4 7h16M4 12h16M4 17h16" />
       </>
     ),
-    orbit: (
+    download: <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />,
+    globe: (
       <>
-        <circle cx="12" cy="12" r="3" />
-        <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(35 12 12)" />
-        <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-35 12 12)" />
+        <circle cx="12" cy="12" r="9.5" />
+        <ellipse cx="12" cy="12" rx="4" ry="9.5" />
+        <path d="M2.5 12h19" />
       </>
     ),
     server: (

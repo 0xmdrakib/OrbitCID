@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     interval: number;
   }>(
     session.user.id,
-    `SELECT COALESCE((SELECT json_agg(c ORDER BY created_at DESC) FROM
+    `SELECT COALESCE((SELECT json_agg(c ORDER BY created_at ASC, id) FROM
       (SELECT id,name,endpoint,key_fingerprint,state,last_seen_at,created_at
        FROM backend_connections WHERE user_id=$1 AND state='active') c),'[]') AS connections,
       (SELECT active_connection_id FROM user_preferences WHERE user_id=$1) AS "defaultNode",

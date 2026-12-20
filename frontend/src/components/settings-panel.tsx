@@ -22,7 +22,7 @@ export function SettingsPanel({
   const [draft, setDraft] = useState<Preferences | null>(null);
   const savedNode = nodes.some((n) => n.id === preferences?.defaultNode)
     ? preferences?.defaultNode
-    : null;
+    : nodes[0]?.id ?? null;
   const value = draft ?? {
     defaultNode: savedNode ?? null,
     interval: preferences?.interval ?? 60,
@@ -56,7 +56,7 @@ export function SettingsPanel({
               </div>
               <p id="node-help">
                 {nodes.length
-                  ? "Used the next time you open the console. Your current selection won’t change."
+                  ? "Opens on your next visit. Files, keys and backups are separate for each node."
                   : "Connect a node to choose a default."}
               </p>
               <select
@@ -68,7 +68,7 @@ export function SettingsPanel({
                   setDraft({ ...value, defaultNode: e.target.value || null })
                 }
               >
-                <option value="">Most recently paired</option>
+                {!nodes.length && <option value="">No connected nodes</option>}
                 {nodes.map((node) => (
                   <option key={node.id} value={node.id}>
                     {node.name}

@@ -108,7 +108,7 @@ function Workspace({ user }: { user: { name: string } }) {
   async function copy(value: string) {
     try {
       await navigator.clipboard.writeText(value);
-      setNotice("Copied to clipboard.");
+      notify("Copied to clipboard.");
     } catch {
       setNotice("Clipboard unavailable. Select the text to copy it manually.");
     }
@@ -120,6 +120,13 @@ function Workspace({ user }: { user: { name: string } }) {
   const [technical, setTechnical] = useState(false);
   const [label, setLabel] = useState("");
   const [claim, setClaim] = useState<Claim | null>(null);
+  const [toast, setToast] = useState<{text:string} | null>(null);
+  function notify(text:string) { setToast({text}); }
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 2400);
+    return () => clearTimeout(timer);
+  }, [toast]);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [activeConnectionId, setActiveConnectionId] = useState("");
@@ -331,10 +338,8 @@ function Workspace({ user }: { user: { name: string } }) {
     setBusy(true);
     setNotice("");
     try {
-      const result = await probeConnection(connection, true);
-      setNotice(
-        `${connection.name} is online · ${result.peers ?? 0} IPFS peers`,
-      );
+      await probeConnection(connection, true);
+      notify("IPFS online.");
       await fetch("/api/activity", {
         method: "POST",
         credentials: "same-origin",
@@ -439,19 +444,8 @@ function Workspace({ user }: { user: { name: string } }) {
       throw new Error(body.error || `Backend returned ${response.status}`);
     return body;
   }
-  async function loadBackupStatus() {
-    setBusy(true);
-    setNotice("");
-    try {
-      setBackupStatus(await backupRequest());
-    } catch (error) {
-      setNotice(
-        error instanceof Error ? error.message : "Could not read backup status",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
+  const [checkingBackup, setCheckingBackup] = useState(false);
+  const [backupCheck, setBackupCheck] = useState(0);
   async function configureBackup(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -578,6 +572,7 @@ function Workspace({ user }: { user: { name: string } }) {
       setR2AccessKeyId("");
       setR2AccountId("");
     }
+    setToast(null);
     setView(name);
     setNotice("");
     if (name === "Overview" && activeConnection)
@@ -586,31 +581,35 @@ function Workspace({ user }: { user: { name: string } }) {
     if (name === "Settings" && !preferences) void updateSettings();
   }
   const readStatus = useEffectEvent(async (signal: AbortSignal) => {
+    setCheckingBackup(true);
     try {
-      const result = await backupRequest("/v1/backup/r2", { signal });
+      const result = await backupRequest("/v1/backup/r2", { signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) });
       if (!signal.aborted) setBackupStatus(result);
     } catch {
       if (!signal.aborted)
         setNotice(
           "Could not reach the backup service. Check your agent and retry.",
         );
+    } finally {
+      if (!signal.aborted) setCheckingBackup(false);
     }
   });
   useEffect(() => {
     if (view !== "Backups" || !activeConnectionId || busy || editing) return;
     const controller = new AbortController();
-    void readStatus(controller.signal);
-    const poll = window.setInterval(
-      () => {
-        if (!document.hidden) void readStatus(controller.signal);
-      },
-      backupStatus?.state === "running" ? 8000 : 60000,
-    );
+    let poll: number;
+    async function refreshBackup(initial = false) {
+      if (initial || !document.hidden) await readStatus(controller.signal);
+      if (!controller.signal.aborted)
+        poll = window.setTimeout(refreshBackup, backupStatus?.state === "running" ? 8000 : 60000);
+    }
+    void refreshBackup(true);
     return () => {
       controller.abort();
-      window.clearInterval(poll);
+      setCheckingBackup(false);
+      window.clearTimeout(poll);
     };
-  }, [view, activeConnectionId, busy, editing, backupStatus?.state]);
+  }, [view, activeConnectionId, busy, editing, backupStatus?.state, backupCheck]);
   async function toggleSchedule() {
     setBusy(true);
     try {
@@ -726,6 +725,8 @@ function Workspace({ user }: { user: { name: string } }) {
                 value={activeConnectionId}
                 onChange={(event) => {
                   setNotice("");
+                  setToast(null);
+                  setLaunch(false);
                   setActiveConnectionId(event.target.value);
                 }}
               >
@@ -808,6 +809,7 @@ function Workspace({ user }: { user: { name: string } }) {
             </button>
           </div>
         )}
+      {toast && <div role="status" className="console-toast"><Icon name="check" size={16} />{toast.text}</div>}
       {notice && (
         <div className="notice" role="status">
           {notice}
@@ -884,6 +886,7 @@ function Workspace({ user }: { user: { name: string } }) {
           view={view}
           grant={grant}
           copy={copy}
+          notify={notify}
           log={saveActivity}
         />
       )}
@@ -900,14 +903,16 @@ function Workspace({ user }: { user: { name: string } }) {
             </div>
             <button
               className="refresh-button"
-              onClick={() => void loadBackupStatus()}
-              disabled={busy}
+              onClick={() => { setNotice(""); setBackupCheck(n => n + 1); }}
+              disabled={busy || checkingBackup || editing}
             >
-              Check status
+              {checkingBackup ? "Checking…" : "Check status"}
             </button>
           </div>
           {!backupStatus ? (
-            <p>Check the current configuration before making changes.</p>
+            <div role="status" className="backup-wait">
+              {checkingBackup ? <><span className="backup-spinner" /> Checking backup settings…</> : "Use Check status to retry."}
+            </div>
           ) : !backupStatus.configured && !editing ? (
             <div className="backup-off">
               <Icon name="shield" size={32} />
@@ -928,6 +933,7 @@ function Workspace({ user }: { user: { name: string } }) {
               <div>
                 <small>ENCRYPTED SNAPSHOTS</small>
                 <strong>{backupStatus.bucket}</strong>
+                <span>Retention · {backupStatus.retentionDays ?? 30} days</span>
                 <code>
                   {backupStatus.prefix} · account {backupStatus.accountHint}
                 </code>
@@ -1075,7 +1081,7 @@ function Workspace({ user }: { user: { name: string } }) {
                   />
                 </label>
                 <label>
-                  Retention days
+                  Keep snapshots (days)
                   <input
                     type="number"
                     min={1}
@@ -1088,6 +1094,7 @@ function Workspace({ user }: { user: { name: string } }) {
                   />
                 </label>
               </div>
+              <p>After each successful backup, the agent tries to delete R2 snapshot objects older than {r2RetentionDays || "the selected number of"} days. This never unpins files on your node. Pausing sync stops scheduled cleanup.</p>
               <div className="backup-consent">
                 <Icon name="shield" />
                 <p>

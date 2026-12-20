@@ -3,6 +3,13 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { validProject } from "./catalog.mjs";
 
+// Only inert formats can render on the agent origin. Never serve HTML or SVG inline.
+const previewTypes = new Map(Object.entries({
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif",
+  webp: "image/webp", avif: "image/avif", ico: "image/x-icon",
+  txt: "text/plain; charset=utf-8", md: "text/plain; charset=utf-8",
+  json: "application/json", mp3: "audio/mpeg", mp4: "video/mp4", webm: "video/webm",
+}));
 const privateLimit = 16 * 1024 * 1024;
 const validCid = (cid) =>
   typeof cid === "string" &&
@@ -77,7 +84,7 @@ export function provider({
       return fail(401, "Unauthorized");
     try {
       if (keys) {
-        if (method === "GET") return reply(200, { keys: catalog.keys() });
+        if (method === "GET") return reply(200, { keys: catalog.keys(), projects: catalog.projects() });
         if (method === "POST")
           return reply(201, catalog.create(await readJson(req, 4096)));
         if (method === "DELETE")
@@ -111,7 +118,7 @@ export function provider({
               name: "Kubo pin",
             });
         }
-        return reply(200, { files });
+        return reply(200, principal ? { files } : { files, projects: catalog.projects() });
       }
       const cid = path.match(/^\/(?:ipfs|v2\/files)\/([^/]+)$/)?.[1];
       if (read) {
@@ -127,11 +134,13 @@ export function provider({
           const upstream = await kuboPost(
             "/api/v0/cat?arg=" + cid + "&offline=true",
           );
+          const extension = /\.([a-z0-9]+)$/i.exec(item.name)?.[1]?.toLowerCase();
+          const preview = guest && !url.searchParams.has("download") && previewTypes.get(extension);
           const headers = {
             "cache-control": "private, no-store",
-            "content-type": "application/octet-stream",
+            "content-type": preview || "application/octet-stream",
             "content-disposition":
-              "attachment; filename*=UTF-8''" + encodeURIComponent(item.name),
+              (preview ? "inline" : "attachment") + "; filename*=UTF-8''" + encodeURIComponent(item.name),
             "x-content-type-options": "nosniff",
             "content-security-policy": "sandbox; default-src 'none'",
             ...(guest

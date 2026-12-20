@@ -65,7 +65,7 @@ function Meter({ used, total }: { used?: number; total?: number }) {
         )}
       </svg>
       <div>
-        <strong>{percent == null ? "—" : percent + "%"}</strong>
+        <strong>{percent == null ? "—" : percent === 0 && used ? "<1%" : percent + "%"}</strong>
         <span>Storage</span>
       </div>
     </div>
@@ -97,7 +97,7 @@ export function NodePulse({ node, status, check, busy, open, locate }: Props) {
   const now = Date.now();
   for (const key of keys || []) {
     const row = group(key.project);
-    if (key.expires > now) row.keys++;
+    if (key.expires === 0 || key.expires > now) row.keys++;
   }
   const expiring = keys?.filter(
     (k) => k.expires > now && k.expires - now <= 604800000,
@@ -120,11 +120,11 @@ export function NodePulse({ node, status, check, busy, open, locate }: Props) {
     {
       icon: "key",
       title: "Active keys",
-      value: keys ? keys.filter((k) => k.expires > now).length : "—",
+      value: keys ? keys.filter((k) => k.expires === 0 || k.expires > now).length : "—",
       detail: keys
         ? expiring
           ? expiring + " expiring this week"
-          : keys.filter((k) => k.expires <= now).length + " expired"
+          : keys.filter((k) => k.expires !== 0 && k.expires <= now).length + " expired"
         : unavailable,
       view: "API keys",
     },
@@ -160,7 +160,7 @@ export function NodePulse({ node, status, check, busy, open, locate }: Props) {
         <div className="pulse-head">
           <span className={"health-pill " + status?.state}>
             <i />
-            {online ? "Kubo online" : down ? "Unreachable" : "Checking Kubo…"}
+            {online ? "IPFS online" : down ? "Unreachable" : "Checking IPFS…"}
           </span>
           <button
             disabled={
@@ -177,16 +177,14 @@ export function NodePulse({ node, status, check, busy, open, locate }: Props) {
             <code>{node.endpoint}</code>
             <div className="pulse-stats">
               <span>
-                IPFS peers<strong>{down ? "—" : (status?.peers ?? "—")}</strong>
+                Remaining quota
+                <strong>{status?.repoLimit && status.repoBytes != null
+                  ? bytes(Math.max(0, status.repoLimit - status.repoBytes)) : "—"}</strong>
               </span>
               <span>
-                Repository
-                <strong>
-                  {status?.repoBytes != null
-                    ? bytes(status.repoBytes) +
-                      (status.repoLimit ? " / " + bytes(status.repoLimit) : "")
-                    : "—"}
-                </strong>
+                Used / IPFS limit
+                <strong>{status?.repoBytes != null ? bytes(status.repoBytes) +
+                  (status.repoLimit ? " / " + bytes(status.repoLimit) : "") : "—"}</strong>
               </span>
               <span>
                 Checked

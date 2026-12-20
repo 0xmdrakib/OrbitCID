@@ -27,6 +27,7 @@ type Props = {
   node: Connection;
   view: string;
   grant: Grant;
+  notify: (text: string) => void;
   copy: (s: string) => void;
   log: (
     action: "file.uploaded" | "file.downloaded" | "pin.created" | "pin.removed",
@@ -38,6 +39,7 @@ export function ProviderPanel({
   view,
   grant,
   copy,
+  notify,
   log,
   project: selected,
   setProject: selectProject,
@@ -62,16 +64,17 @@ export function ProviderPanel({
     action: () => Promise<void>;
   } | null>(null);
   const keyRows = keys.filter((k) => !selected || k.project === selected);
+  const [known, setKnown] = useState<string[]>([]);
   const projects = useMemo(
     () => [
       ...new Set(
         [...files, ...keys]
           .map((i) => i.project)
-          .concat(selected)
+          .concat("default", selected, ...known)
           .filter((p) => p && p !== "kubo"),
       ),
     ],
-    [files, keys, selected],
+    [files, keys, selected, known],
   );
   function dismiss() {
     setCreating(false);
@@ -95,7 +98,11 @@ export function ProviderPanel({
   const [file, setFile] = useState<File | null>(null);
   const [pin, setPin] = useState("");
   const [limit, setLimit] = useState(25);
-  const [message, setMessage] = useState("");
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2200);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const base = node.endpoint;
   const gateway = base + "/ipfs/";
   async function request(
@@ -128,14 +135,15 @@ export function ProviderPanel({
     return binary ? res.blob() : res.json();
   }
   async function load() {
+    const result = filesView ? await request("files", "read") : await request("keys", "keys");
+    setKnown(result.projects ?? []);
     if (filesView) {
-      setFiles((await request("files", "read")).files);
-    } else setKeys((await request("keys", "keys")).keys);
+      setFiles(result.files.filter((f: FileRow) => f.visibility !== "external"));
+    } else setKeys(result.keys);
     setReady(true);
   }
   async function run(action: () => Promise<void>) {
     setError("");
-    setMessage("");
     setBusy(true);
     try {
       await action();
@@ -181,21 +189,10 @@ export function ProviderPanel({
   const projectInput = (
     <label>
       Project ID
-      <input
-        required
-        disabled={busy}
-        pattern="(?!kubo$)[a-z0-9][a-z0-9_\-]{0,47}"
-        maxLength={48}
-        value={project}
-        onChange={(e) => setProject(e.target.value.toLowerCase())}
-        list="project-list"
-        title="Lowercase letters, numbers, underscores or hyphens. Start with a letter or number."
-      />
-      <datalist id="project-list">
-        {projects.map((p) => (
-          <option key={p}>{p}</option>
-        ))}
-      </datalist>
+      <select value={project} disabled={busy || projects.length === 1}
+        onChange={(e) => setProject(e.target.value)}>
+        {projects.map((p) => <option key={p}>{p}</option>)}
+      </select>
     </label>
   );
   const logAction = async (...args: Parameters<typeof log>) => {
@@ -298,12 +295,7 @@ export function ProviderPanel({
           </code>
         </details>
       )}
-      {message && (
-        <p role="status" className="notice">
-          {message}
-        </p>
-      )}
-      {busy && <p role="status">Waiting for the node…</p>}
+      {busy && !creating && <p role="status">Waiting for the node…</p>}
       {ready && filesView && (
         <div className="file-library">
           {creating && (
@@ -335,7 +327,7 @@ export function ProviderPanel({
                     setCreating(false);
                     setQuery("");
                     setFilter("all");
-                    setMessage("Pinned " + file.name + " · " + result.cid);
+                    notify("File pinned.");
                     await Promise.all([
                       logAction("file.uploaded", result.cid),
                       load(),
@@ -371,7 +363,7 @@ export function ProviderPanel({
                       onClick={() => setVisibility(v)}
                     >
                       <Icon
-                        name={v === "public" ? "orbit" : "lock"}
+                        name={v === "public" ? "globe" : "lock"}
                         size={17}
                       />
                       {v}
@@ -416,6 +408,7 @@ export function ProviderPanel({
                       { method: "POST", body: JSON.stringify({ cid: pin }) },
                     );
                     setPin("");
+                    notify("CID pinned.");
                     await Promise.all([
                       logAction("pin.created", result.cid),
                       load(),
@@ -458,7 +451,6 @@ export function ProviderPanel({
                 <option value="all">All pins</option>
                 <option value="public">Public</option>
                 <option value="private">Private</option>
-                <option value="external">Kubo only</option>
               </select>
               <select
                 aria-label="Sort files"
@@ -483,10 +475,10 @@ export function ProviderPanel({
                 <div className="file-info">
                   <strong>{f.name}</strong>{" "}
                   <span className={"tag " + f.visibility}>
-                    {f.visibility === "external" ? "Kubo only" : f.visibility}
+                    {f.visibility}
                   </span>
                   <small>
-                    {f.project || "Outside OrbitCID"}
+                    {f.project}
                     {f.bytes != null ? " · " + bytes(f.bytes) : ""}
                   </small>
                   <code>{f.cid}</code>
@@ -501,7 +493,8 @@ export function ProviderPanel({
                       <button onClick={() => copy(gateway + f.cid)}>
                         Copy link
                       </button>
-                      <a href={gateway + f.cid} rel="noreferrer">
+                      <a className="download-action" href={gateway + f.cid + "?download=1"} rel="noreferrer">
+                        <Icon name="download" size={16} />
                         Download
                       </a>
                     </>
@@ -529,7 +522,7 @@ export function ProviderPanel({
                         })
                       }
                     >
-                      Download
+                      <Icon name="download" size={16} /> Download
                     </button>
                   )}
                   <button
@@ -550,9 +543,7 @@ export function ProviderPanel({
                             "files/" +
                               f.cid +
                               "?" +
-                              (f.project
-                                ? "project=" + f.project
-                                : "external=1"),
+                              "project=" + f.project,
                             "pin",
                             { method: "DELETE" },
                           );
@@ -598,7 +589,7 @@ export function ProviderPanel({
                           body: JSON.stringify({
                             project,
                             name: data.get("name"),
-                            days: Number(data.get("days")),
+                            days: Number(data.get("days") ?? -1),
                             scope: data.get("scope"),
                           }),
                         });
@@ -610,8 +601,8 @@ export function ProviderPanel({
                   >
                     {projectInput}
                     <small>
-                      Use the same ID in Files. Keys with the same project share
-                      its files, including private files.
+                      Keys can read private files in this project. All also allows
+                      uploads, pins and unpins. Lifetime keys work until revoked.
                     </small>
                     <label>
                       Key name
@@ -624,17 +615,18 @@ export function ProviderPanel({
                     </label>
                     <label>
                       Permissions
-                      <select name="scope">
+                      <select name="scope" defaultValue="manage">
                         <option value="read">Read only</option>
                         <option value="upload">Read &amp; upload</option>
                         <option value="manage">
-                          Read, upload, pin &amp; unpin
+                          All permissions
                         </option>
                       </select>
                     </label>
                     <label>
                       Expires in
-                      <select name="days" defaultValue="30">
+                      <select name="days" defaultValue="0">
+                        <option value="0">Lifetime · until revoked</option>
                         {[7, 30, 90, 365].map((d) => (
                           <option key={d} value={d}>
                             {d} days
@@ -676,19 +668,20 @@ export function ProviderPanel({
             )}
             <div className="developer-columns">
               <section className="console-panel stack">
-                <h3>API &amp; gateway</h3>
-                <small>Server API · bearer key required</small>
-                <div className="endpoint">
-                  <code>{base}/v2/files</code>
-                  <button onClick={() => copy(base + "/v2/files")}>
-                    Copy API
-                  </button>
-                </div>
+                <h3>Gateway</h3>
                 <small>Public gateway · append a published file CID</small>
                 <div className="endpoint">
                   <code>{gateway}</code>
                   <button onClick={() => copy(gateway)}>Copy URL</button>
                 </div>
+                <small>Files endpoint · requires a project API key</small>
+                <div className="endpoint">
+                  <code>{base}/v2/files</code>
+                  <button onClick={() => copy(base + "/v2/files")}>
+                    Copy endpoint
+                  </button>
+                </div>
+
                 <details>
                   <summary>Integration examples</summary>
                   <p>
@@ -748,8 +741,8 @@ export function ProviderPanel({
                     <span className="tag">{k.project}</span>
                     <small>
                       {k.scope} ·{" "}
-                      {k.expires <= Date.now() ? "Expired" : "Expires"}{" "}
-                      {new Date(k.expires).toLocaleDateString()}
+                      {k.expires === 0 ? "Lifetime" :
+                        (k.expires <= Date.now() ? "Expired " : "Expires ") + new Date(k.expires).toLocaleDateString()}
                     </small>
                     <button
                       disabled={busy}

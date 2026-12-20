@@ -55,6 +55,12 @@ export class Catalog {
       .get(this.connection);
     return { projects, keys, count };
   }
+  projects() {
+    return this.db.prepare(`
+      SELECT project FROM files WHERE connection=? AND project!='kubo'
+      UNION SELECT project FROM tokens WHERE connection=? ORDER BY project
+    `).all(this.connection, this.connection).map(row => row.project);
+  }
   keys() {
     return this.db
       .prepare(
@@ -70,7 +76,7 @@ export class Catalog {
       !name.trim() ||
       name.length > 60 ||
       !["read", "upload", "manage"].includes(scope) ||
-      ![7, 30, 90, 365].includes(days)
+      ![0, 7, 30, 90, 365].includes(days)
     )
       throw Error("Invalid key settings");
     if (this.keys().length >= 100)
@@ -86,7 +92,7 @@ export class Catalog {
         name.trim(),
         digest(token),
         scope,
-        now + days * 86400000,
+        days === 0 ? 0 : now + days * 86400000,
         now,
       );
     return { token };
@@ -101,7 +107,7 @@ export class Catalog {
   authorize(token, action) {
     const row = this.db
       .prepare(
-        "SELECT id,project,scope FROM tokens WHERE connection=? AND digest=? AND expires>?",
+        "SELECT id,project,scope FROM tokens WHERE connection=? AND digest=? AND (expires=0 OR expires>?)",
       )
       .get(this.connection, digest(token), Date.now());
     if (!row) return null;

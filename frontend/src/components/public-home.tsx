@@ -176,11 +176,11 @@ export function PublicHome() {
         </div>
         <div className="capabilities">
           <article>
-            <Icon name="orbit" />
+            <Icon name="globe" />
             <div>
               <h3>Check your nodes</h3>
               <p>
-                Switch between servers, see how many peers are connected and
+                Switch between servers, review storage usage and
                 check when Kubo last responded.
               </p>
             </div>

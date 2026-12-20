@@ -89,9 +89,9 @@ The generated `pairing.json` remains in a private Docker volume. Revocation bloc
 
 Update an existing installation from `infra/node` with `docker compose --env-file ../../backend/.env up -d --build agent` after pulling the new code. Keep the original volumes. Never share the agent volume or expose Kubo RPC. Forward the **agent** over HTTPS, allowing PUT, DELETE and OPTIONS. Configure proxy body limits, bandwidth limits and rate limiting for your server.
 
-1. **Files** → choose a project ID and upload. Public is the default. Private files (up to 16 MiB) are encrypted on your trusted node before Kubo receives them. The ciphertext CID is public; filenames stay in the node catalog. Never lose the original pairing or catalog. Old Kubo pins are listed separately and not automatically published by the gateway.
-2. **API keys** → enter the same project ID, choose a name, permissions and expiry. Store the one-time secret on a server. Read includes private downloads in that project. Upload adds file creation; Manage also allows pin and unpin. Keys cannot access backup controls or issue other keys.
-3. **Gateway** → copy the public link from Files. Only explicitly published roots are served at `/ipfs/{cid}`. Unpinning cannot recall copies from other IPFS peers.
+1. **Files** → choose a project ID and upload. Public is the default. Private files (up to 16 MiB) are encrypted on your trusted node before Kubo receives them. The ciphertext CID is public; filenames stay in the node catalog. Never lose the original pairing or catalog. Pins outside OrbitCID are excluded from Files and are not automatically published by the gateway. Switching nodes changes the active catalog; it does not replicate data.
+2. **API keys** → select the project, name the key and review permissions and expiry. The defaults are All (within this project) and Lifetime (until revoked). Prefer short-lived, read-only keys where possible. Store the one-time secret on a server. Read includes private downloads in that project. Upload adds file creation; All also allows pin and unpin. Keys cannot access backup controls or issue other keys.
+3. **Gateway** → copy the public link from Files. Only explicitly published roots are served at `/ipfs/{cid}`. Supported images and media open inline. Append `?download=1` to force a download. Unpinning cannot recall copies from other IPFS peers.
 
 | Method | Agent endpoint | Minimum key |
 | --- | --- | --- |

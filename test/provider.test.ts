@@ -81,18 +81,18 @@ it("enforces key scopes, project isolation, public delivery and encrypted Kubo s
         await delay(60);
       }
     }
-    const create = async (project: string, scope: string) =>
+    const create = async (project: string, scope: string, days = 7) =>
       (
         await (
           await request(
             "/v2/keys",
             grant("keys"),
             "POST",
-            JSON.stringify({ project, scope, name: "test", days: 7 }),
+            JSON.stringify({ project, scope, name: "test", days }),
           )
         ).json()
       ).token;
-    const a = await create("a", "manage"),
+    const a = await create("a", "manage", 0),
       b = await create("b", "manage"),
       read = await create("a", "read");
     expect(a).toMatch(/^orb_/);
@@ -110,10 +110,13 @@ it("enforces key scopes, project isolation, public delivery and encrypted Kubo s
     expect(summary.keys).toHaveLength(3);
     expect(Object.keys(summary.keys[0]).sort()).toEqual(["expires", "project"]);
     expect(summary.count).toBe(0);
+    expect(listing.projects).toEqual(["a", "b"]);
+    expect(listing.keys.filter((k: {expires:number}) => k.expires === 0)).toHaveLength(1);
+    expect((await request("/v2/files?project=b", a)).status).toBe(400);
     if (kubo) {
       const upload = async (token: string, visibility = "public") => {
         const r = await request(
-          "/v2/files?visibility=" + visibility,
+          "/v2/files?name=example.txt&visibility=" + visibility,
           token,
           "PUT",
           "hello-" + pairing.connectionId,
@@ -133,6 +136,11 @@ it("enforces key scopes, project isolation, public delivery and encrypted Kubo s
         ).text(),
       ).not.toContain(pairing.connectionId);
       const pub = await upload(a);
+      const preview = await request("/ipfs/" + pub, "", "HEAD");
+      expect(preview.headers.get("content-type")).toContain("text/plain");
+      expect(preview.headers.get("content-disposition")).toMatch(/^inline/);
+      const download = await request("/ipfs/" + pub + "?download=1", "", "HEAD");
+      expect(download.headers.get("content-disposition")).toMatch(/^attachment/);
       expect(await (await request("/ipfs/" + pub)).text()).toBe(
         "hello-" + pairing.connectionId,
       );
